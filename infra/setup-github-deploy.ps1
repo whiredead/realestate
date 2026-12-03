@@ -19,7 +19,7 @@ param(
     # ("repo:owner@ownerId/name@repoId:..."). Owner id and repository ids, from a failed run's
     # error message or https://api.github.com/repos/<owner>/<repo> (field "id").
     [string]$OwnerId = "93096788",
-    [hashtable]$RepoIds = @{ "realestate" = "1311195472" }
+    [hashtable]$RepoIds = @{ "realestate" = "1311195472"; "realestateFront" = "1311196007" }
 )
 $ErrorActionPreference = "Stop"
 
