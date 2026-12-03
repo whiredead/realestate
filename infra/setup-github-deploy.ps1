@@ -14,7 +14,12 @@ param(
     [string]$Owner = "whiredead",
     [string[]]$Repos = @("realestate", "realestateFront"),
     [string[]]$Apps = @("app-gpia1539-project", "app-gpia1539-web"),
-    [string]$IdentityName = "sam-github-deploy"
+    [string]$IdentityName = "sam-github-deploy",
+    # GitHub now identifies repositories with numeric ids in the token subject
+    # ("repo:owner@ownerId/name@repoId:..."). Owner id and repository ids, from a failed run's
+    # error message or https://api.github.com/repos/<owner>/<repo> (field "id").
+    [string]$OwnerId = "93096788",
+    [hashtable]$RepoIds = @{ "realestate" = "1311195472" }
 )
 $ErrorActionPreference = "Stop"
 
@@ -30,8 +35,13 @@ if (-not $sp) { $sp = az ad sp create --id $appId --query id -o tsv }
 # 2. Trust GitHub runs from the main branch of each repository (and the "production" environment the jobs use).
 $existing = az ad app federated-credential list --id $appId --query "[].name" -o tsv
 foreach ($repo in $Repos) {
-    foreach ($subject in @("repo:$Owner/${repo}:ref:refs/heads/main", "repo:$Owner/${repo}:environment:production")) {
+    $prefixes = @("repo:$Owner/${repo}")
+    if ($RepoIds.ContainsKey($repo)) { $prefixes += "repo:$Owner@$OwnerId/${repo}@$($RepoIds[$repo])" }
+    else { Write-Warning "No id for ${repo}: add it with -RepoIds @{ '${repo}' = '<id>' } (see the run error message)" }
+    $subjects = foreach ($prefix in $prefixes) { "${prefix}:ref:refs/heads/main"; "${prefix}:environment:production" }
+    foreach ($subject in $subjects) {
         $name = ($subject -replace "[^A-Za-z0-9-]", "-").ToLower()
+        if ($name.Length -gt 120) { $name = $name.Substring(0, 120) }
         if ($existing -contains $name) { continue }
         $body = @{ name = $name; issuer = "https://token.actions.githubusercontent.com"; subject = $subject; audiences = @("api://AzureADTokenExchange") } | ConvertTo-Json -Compress
         $file = New-TemporaryFile
