@@ -47,7 +47,9 @@ foreach ($repo in $Repos) {
         $file = New-TemporaryFile
         Set-Content -Path $file -Value $body -Encoding utf8
         az ad app federated-credential create --id $appId --parameters "@$file" | Out-Null
+        $failed = $LASTEXITCODE -ne 0
         Remove-Item $file
+        if ($failed) { throw "Could not add the trusted entry $subject" }
         Write-Host "Trusted: $subject"
     }
 }
@@ -65,6 +67,11 @@ $api = az webapp list --query "[?name=='app-gpia1539-project'] | [0].{rg:resourc
 az webapp config appsettings set -g $api -n app-gpia1539-project --settings `
     JwtSettings__Issuer=samiss JwtSettings__Audience=samaud ASPNETCORE_DETAILEDERRORS=false | Out-Null
 Write-Host "API settings updated."
+
+# What Azure now trusts: the pipelines' subjects must appear here exactly.
+Write-Host ""
+Write-Host "Trusted subjects:"
+az ad app federated-credential list --id $appId --query "[].subject" -o tsv | ForEach-Object { Write-Host "  $_" }
 
 Write-Host ""
 Write-Host "AZURE_CLIENT_ID = $appId"
