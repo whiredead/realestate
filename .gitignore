@@ -72,10 +72,8 @@ logs/
 # Ignore environment-specific configuration
 appsettings.*.json
 !appsettings.json
-# The API's settings hold secrets (database password, signing keys): never committed.
-# appsettings.Example.json shows the shape with the secrets blanked out.
-src/ProjectAPI/src/Api/appsettings.json
-!appsettings.Example.json
+# appsettings.json is committed WITHOUT secrets: in Azure they come from the app settings,
+# locally from appsettings.Development.json (ignored by the rule above, never published).
 .env
 .env.*
 !.env.example

@@ -67,4 +67,8 @@
 		</When>
 	</Choose>
 
+  <ItemGroup>
+    <!-- Local secrets: never shipped with a build. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
 </Project>

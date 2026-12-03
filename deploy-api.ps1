@@ -1,7 +1,8 @@
 # Publishes ProjectAPI (auth + projects) and deploys it to the Azure web app (Linux).
 # Usage (from this folder):  powershell -ExecutionPolicy Bypass -File .\deploy-api.ps1
 # Add -Migrate to apply pending EF migrations to the Azure database first.
-# Credentials come from the publish profile; the connection string from appsettings.json.
+# Credentials come from the publish profile; the connection string from appsettings.Development.json (local, not in git).
+# The API also applies pending migrations itself at start-up, so -Migrate is optional.
 param(
     [string]$PublishProfile = "$env:USERPROFILE\Downloads\app-gpia1539-project.PublishSettings",
     [switch]$Migrate
@@ -13,7 +14,7 @@ $api = "src\ProjectAPI\src\Api\ProjectAPI.Api.csproj"
 $infra = "src\ProjectAPI\src\Infrastructure\ProjectAPI.Infrastructure.csproj"
 
 if ($Migrate) {
-    $conn = (Get-Content -Raw "src\ProjectAPI\src\Api\appsettings.json" | ConvertFrom-Json).ConnectionStrings.SqlPrimary
+    $conn = (Get-Content -Raw "src\ProjectAPI\src\Api\appsettings.Development.json" | ConvertFrom-Json).ConnectionStrings.SqlPrimary
     dotnet ef database update --project $infra --startup-project $api --connection $conn
     if ($LASTEXITCODE -ne 0) { throw "migration failed" }
 }

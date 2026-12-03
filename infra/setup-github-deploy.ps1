@@ -1,0 +1,61 @@
+# ONE-TIME set-up, run once by an Azure admin (Owner or User Access Administrator on the apps):
+#   az login
+#   powershell -ExecutionPolicy Bypass -File .\infra\setup-github-deploy.ps1
+#
+# It lets the GitHub pipelines of whiredead/realestate and whiredead/realestateFront deploy from
+# their main branch WITHOUT any secret or publish profile (OpenID Connect):
+#   1. creates an Azure identity "sam-github-deploy" that holds no password at all;
+#   2. tells Azure to trust GitHub runs of the main branch of the two repositories as that identity;
+#   3. allows that identity to deploy the two web apps, nothing else (role "Website Contributor").
+# It also fixes the API's settings: real token issuer/audience, no detailed errors in production.
+#
+# At the end it prints AZURE_CLIENT_ID: put it in both workflow files (env AZURE_CLIENT_ID).
+param(
+    [string]$Owner = "whiredead",
+    [string[]]$Repos = @("realestate", "realestateFront"),
+    [string[]]$Apps = @("app-gpia1539-project", "app-gpia1539-web"),
+    [string]$IdentityName = "sam-github-deploy"
+)
+$ErrorActionPreference = "Stop"
+
+$sub = az account show --query id -o tsv
+Write-Host "Subscription: $sub"
+
+# 1. The identity (an app registration with no credential: GitHub's token is its only proof).
+$appId = az ad app list --display-name $IdentityName --query "[0].appId" -o tsv
+if (-not $appId) { $appId = az ad app create --display-name $IdentityName --query appId -o tsv }
+$sp = az ad sp list --filter "appId eq '$appId'" --query "[0].id" -o tsv
+if (-not $sp) { $sp = az ad sp create --id $appId --query id -o tsv }
+
+# 2. Trust GitHub runs from the main branch of each repository (and the "production" environment the jobs use).
+$existing = az ad app federated-credential list --id $appId --query "[].name" -o tsv
+foreach ($repo in $Repos) {
+    foreach ($subject in @("repo:$Owner/${repo}:ref:refs/heads/main", "repo:$Owner/${repo}:environment:production")) {
+        $name = ($subject -replace "[^A-Za-z0-9-]", "-").ToLower()
+        if ($existing -contains $name) { continue }
+        $body = @{ name = $name; issuer = "https://token.actions.githubusercontent.com"; subject = $subject; audiences = @("api://AzureADTokenExchange") } | ConvertTo-Json -Compress
+        $file = New-TemporaryFile
+        Set-Content -Path $file -Value $body -Encoding utf8
+        az ad app federated-credential create --id $appId --parameters "@$file" | Out-Null
+        Remove-Item $file
+        Write-Host "Trusted: $subject"
+    }
+}
+
+# 3. Deploy rights on the two apps only.
+foreach ($app in $Apps) {
+    $id = az webapp list --query "[?name=='$app'].id | [0]" -o tsv
+    if (-not $id) { throw "Web app $app not found in subscription $sub" }
+    az role assignment create --assignee-object-id $sp --assignee-principal-type ServicePrincipal --role "Website Contributor" --scope $id | Out-Null
+    Write-Host "Can deploy: $app"
+}
+
+# API settings: real issuer/audience (were placeholders), no detailed errors shown to visitors.
+$api = az webapp list --query "[?name=='app-gpia1539-project'] | [0].{rg:resourceGroup}" -o tsv
+az webapp config appsettings set -g $api -n app-gpia1539-project --settings `
+    JwtSettings__Issuer=samiss JwtSettings__Audience=samaud ASPNETCORE_DETAILEDERRORS=false | Out-Null
+Write-Host "API settings updated."
+
+Write-Host ""
+Write-Host "AZURE_CLIENT_ID = $appId"
+Write-Host "Put this value in .github/workflows/deploy-api.yml and in realestateFront/.github/workflows/deploy-web.yml."

@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +17,15 @@ foreach (var name in new[] { "Issuer", "Audience" })
     if ((string.IsNullOrWhiteSpace(current) || current.StartsWith("your_", StringComparison.OrdinalIgnoreCase))
         && !string.IsNullOrWhiteSpace(trusted))
         builder.Configuration[$"JwtSettings:{name}"] = trusted;
+}
+
+// The OTP signing key must differ from the session key. When the host does not provide one,
+// derive a distinct key from the session key (HMAC), so no extra secret has to be stored anywhere.
+if (string.IsNullOrWhiteSpace(builder.Configuration["OtpSettings:SecretKey"])
+    && builder.Configuration["JwtSettings:SecretKey"] is { Length: > 0 } sessionKey)
+{
+    using var hmac = new System.Security.Cryptography.HMACSHA256(Encoding.UTF8.GetBytes(sessionKey));
+    builder.Configuration["OtpSettings:SecretKey"] = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes("otp-signing-key")));
 }
 
 
@@ -263,6 +273,22 @@ if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("See
     var seeder = scope.ServiceProvider
         .GetRequiredService<ProjectAPI.Infrastructure.Seeding.DevelopmentDataSeeder>();
     await seeder.SeedAsync();
+}
+
+// Pending database migrations are applied when the API starts (only those the database lacks),
+// so a deployment needs no database credentials. A failed migration stops the start-up rather than
+// running new code on an old schema. Migrations must stay compatible with the version still running.
+if (app.Configuration.GetValue("Database:MigrateOnStartup", !app.Environment.IsDevelopment()))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<ProjectAPI.Infrastructure.Context.ApplicationDbContext>();
+    var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+    if (pending.Count > 0)
+    {
+        app.Logger.LogInformation("Applying {Count} database migration(s): {Names}", pending.Count, string.Join(", ", pending));
+        db.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
+        await db.Database.MigrateAsync();
+    }
 }
 
 // Configure Application middlewares pipeline

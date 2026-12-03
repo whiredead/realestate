@@ -1,0 +1,91 @@
+# Builds the API and deploys it to Azure on every push to main that touches it (or by hand from
+# the Actions tab). No GitHub secret and no publish profile: GitHub proves to Azure that the run
+# comes from this repository's main branch (OpenID Connect), and Azure trusts that identity.
+# Anyone who can push to main can therefore deploy.
+#
+# Database: the API applies its pending migrations itself when it starts (Program.cs), with the
+# connection string Azure already holds, so this pipeline needs no database access.
+#
+# One-time Azure set-up (an Azure admin): infra/setup-github-deploy.ps1 — it prints AZURE_CLIENT_ID.
+name: Deploy API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/ProjectAPI/**"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # lets the run ask GitHub for its identity token (OIDC)
+  contents: read
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+env:
+  # Identifiers, not secrets: they say which Azure identity to use, and Azure only accepts it
+  # from this repository's main branch.
+  AZURE_CLIENT_ID: "b72e89af-e983-49d1-ae61-bb34a66beea2" # sam-github-deploy (infra/setup-github-deploy.ps1)
+  AZURE_TENANT_ID: "3bd72a86-a8ea-44a6-a899-f3cccbedf027"
+  AZURE_SUBSCRIPTION_ID: "463ac4cc-d1f4-4fa6-8ba3-8d0e6191b06a"
+  APP_NAME: app-gpia1539-project
+  API_PROJECT: src/ProjectAPI/src/Api/ProjectAPI.Api.csproj
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Build
+        run: dotnet build src/ProjectAPI/ProjectAPI.sln -c Release
+
+      - name: Publish
+        run: dotnet publish ${{ env.API_PROJECT }} -c Release --no-build -o publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api
+          path: publish
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: api
+          path: publish
+
+      - name: Sign in to Azure (no secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.APP_NAME }}
+          package: publish
+
+      # The new version migrates the database, then starts answering.
+      - name: Wait until the new version answers
+        run: |
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://${{ env.APP_NAME }}.azurewebsites.net/health || true)
+            echo "health: $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "::error::The API did not become healthy (see the app's log stream in Azure)"; exit 1
