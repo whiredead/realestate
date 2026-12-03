@@ -42,7 +42,9 @@ public class GetAllProjectsHandler : IRequestHandler<GetAllProjectsQuery, Pagina
 
         var (projects, totalItems) = await _projectRepository.GetProjects(
             request.UserId, request.Name, request.Location, request.Address!, request.Status,
-            scope, request.PageNumber, request.PageSize, request.Id);
+            scope, request.PageNumber, request.PageSize, request.Id,
+            // An internal caller opening one project by id gets it archived or not (the admin detail page).
+            archived: !isInternal ? false : request.Id.HasValue ? null : request.Archived);
 
         if (!isInternal)
         {
@@ -84,6 +86,9 @@ public class GetAllProjectsHandler : IRequestHandler<GetAllProjectsQuery, Pagina
                 NumberLikes = project.NumberLikes,
                 WarrantyMonths = project.WarrantyMonths,
                 NotaryAppointmentsOpen = project.NotaryAppointmentsOpen,
+                IsArchived = project.IsArchived,
+                ArchivedAt = project.ArchivedAt,
+                ArchiveReason = project.ArchiveReason,
                 IsLiked = project.IsLiked,
                 QuartierId = project.QuartierId,
                 QuartierName = project.QuartierName,

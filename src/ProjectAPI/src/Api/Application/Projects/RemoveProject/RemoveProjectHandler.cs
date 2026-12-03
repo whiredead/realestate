@@ -1,6 +1,8 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
+using System.Text.Json;
+using ProjectAPI.Domain.Audit.Entities;
 using ProjectAPI.Domain.Construction.Entities;
 using ProjectAPI.Infrastructure.Context;
 
@@ -26,11 +28,13 @@ public class RemoveProjectHandler : IRequestHandler<RemoveProjectCommand, Remove
 {
     private readonly ApplicationDbContext _db;
     private readonly ProjectScopeService _projectScope;
+    private readonly ICurrentUser _user;
 
-    public RemoveProjectHandler(ApplicationDbContext db, ProjectScopeService projectScope)
+    public RemoveProjectHandler(ApplicationDbContext db, ProjectScopeService projectScope, ICurrentUser user)
     {
         _db = db;
         _projectScope = projectScope;
+        _user = user;
     }
 
     /// <summary>Configuration rows removed with the project, children first. {0} is the project id.</summary>
@@ -67,6 +71,10 @@ public class RemoveProjectHandler : IRequestHandler<RemoveProjectCommand, Remove
 
     public async Task<RemoveProjectResponse> Handle(RemoveProjectCommand request, CancellationToken ct)
     {
+        if (!_user.IsGlobalAdmin)
+            throw new BusinessRuleException(BusinessErrorCodes.Unauthorized,
+                "Seul un administrateur global peut supprimer un projet.", StatusCodes.Status403Forbidden);
+
         var project = await _db.Projects.AsNoTracking()
             .Where(p => p.Id == request.ProjectId)
             .Select(p => new { p.Id, p.Name, p.StatusGlobal })
@@ -99,7 +107,7 @@ public class RemoveProjectHandler : IRequestHandler<RemoveProjectCommand, Remove
         {
             throw new BusinessRuleException(
                 BusinessErrorCodes.ResourceInUse,
-                "Ce projet porte déjà des réservations, ventes, rendez-vous ou avis : il ne peut pas être supprimé, seulement finalisé.",
+                "Ce projet porte déjà des réservations, ventes, rendez-vous ou avis : il ne peut pas être supprimé. Archivez-le pour le retirer du site en conservant son historique.",
                 StatusCodes.Status409Conflict);
         }
 
@@ -110,6 +118,22 @@ public class RemoveProjectHandler : IRequestHandler<RemoveProjectCommand, Remove
             var rows = await _db.Database.ExecuteSqlRawAsync(sql.Replace("{0}", "@projectId"), new[] { new Microsoft.Data.SqlClient.SqlParameter("@projectId", id) }, ct);
             if (rows > 0) deleted.Add($"{label}: {rows}");
         }
+
+        // The cascade runs as SQL, out of the change tracker's sight: the journal entry is written here.
+        _db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            OccurredAt = DateTime.UtcNow,
+            Category = AuditCategories.Business,
+            Action = "REMOVE_PROJECT",
+            ActorUserId = _user.UserId,
+            ActorRoles = _user.Roles.Count > 0 ? string.Join(",", _user.Roles) : null,
+            EntityType = "Project",
+            EntityId = id.ToString(),
+            Changes = JsonSerializer.Serialize(new[] { new { Entity = "Project", Id = id.ToString(), Op = "Deleted", Fields = new Dictionary<string, object?> { ["Name"] = new { From = project.Name, To = (string?)null } } } }),
+            Detail = $"Projet « {project.Name} » supprimé avec toute sa configuration."
+        });
+        await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
         return new RemoveProjectResponse

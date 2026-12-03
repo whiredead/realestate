@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Models;
 using ProjectAPI.Api.Application.Common.Security;
@@ -26,7 +26,9 @@ public sealed record AuditLogDto(
     JsonElement? Changes,
     string? Detail,
     /// <summary>Caller IP; shown for security events.</summary>
-    string? IpAddress);
+    string? IpAddress,
+    /// <summary>Readable name of every changed record, keyed "Entity|Id" ("Salma Bennani · lot 8-0-1").</summary>
+    Dictionary<string, string>? RecordNames = null);
 
 /// <summary>
 /// GET /api/audit-logs — the journal, newest first (§5.3, §28 "Audit" / "Global audit").
@@ -60,12 +62,14 @@ public class GetAuditLogsHandler : IRequestHandler<GetAuditLogsQuery, PaginatedR
     private readonly ApplicationDbContext _db;
     private readonly ICurrentUser _user;
     private readonly ProjectScopeService _scope;
+    private readonly AuditRecordNamer _namer;
 
     public GetAuditLogsHandler(ApplicationDbContext db, ICurrentUser user, ProjectScopeService scope)
     {
         _db = db;
         _user = user;
         _scope = scope;
+        _namer = new AuditRecordNamer(db);
     }
 
     public async Task<PaginatedResponse<AuditLogDto>> Handle(GetAuditLogsQuery request, CancellationToken ct)
@@ -101,42 +105,48 @@ public class GetAuditLogsHandler : IRequestHandler<GetAuditLogsQuery, PaginatedR
             {
                 Log = a,
                 Actor = _db.Users.Where(u => u.Id == a.ActorUserId).Select(u => new { u.FirstName, u.LastName, u.Email }).FirstOrDefault(),
-                ProjectName = _db.Projects.Where(p => p.Id == a.ProjectId).Select(p => p.Name).FirstOrDefault(),
-                TargetUser = a.EntityType == "User" ? _db.Users.Where(u => u.Id == a.EntityId).Select(u => u.FirstName + " " + u.LastName).FirstOrDefault() : null,
-                TargetProject = a.EntityType == "Project" ? _db.Projects.Where(p => p.Id.ToString() == a.EntityId).Select(p => p.Name).FirstOrDefault() : null,
-                // A reservation reads as its buyer and unit, an appointment as its prospect, a claim as its title.
-                TargetReservation = a.EntityType == "Reservation"
-                    ? _db.Reservations.Where(r => r.Id.ToString() == a.EntityId)
-                        .Select(r => (r.Name ?? "") + " " + (r.LastName ?? "") + " · " + _db.Units.Where(u => u.Id == r.UnitId).Select(u => u.UnitNumber).FirstOrDefault())
-                        .FirstOrDefault()
-                    : null,
-                TargetAppointment = a.EntityType == "Appointment" ? _db.Appointments.Where(p => p.Id.ToString() == a.EntityId).Select(p => p.Name + " " + p.LastName).FirstOrDefault() : null,
-                TargetClaim = a.EntityType == "AfterSaleClaim" ? _db.AfterSaleClaims.Where(c => c.Id.ToString() == a.EntityId).Select(c => c.Title).FirstOrDefault() : null,
-                // A claim message reads as its claim; a visit report as the visit it reports on.
-                TargetComment = a.EntityType == "ClaimComment"
-                    ? _db.ClaimComments.Where(m => m.Id.ToString() == a.EntityId).Select(m => _db.AfterSaleClaims.Where(c => c.Id == m.ClaimId).Select(c => c.Title).FirstOrDefault()).FirstOrDefault()
-                    : null,
-                // Catalogue records read by their own name.
-                TargetQuartier = a.EntityType == "Quartier" ? _db.Set<ProjectAPI.Domain.Projects.Entities.Quartier>().Where(q => q.Id.ToString() == a.EntityId).Select(q => q.Name).FirstOrDefault() : null,
-                TargetTypeBien = a.EntityType == "TypeBien" ? _db.TypeBiens.Where(t => t.Id.ToString() == a.EntityId).Select(t => t.Name).FirstOrDefault() : null,
-                TargetImmeuble = a.EntityType == "Immeuble" ? _db.Immeubles.Where(i => i.Id.ToString() == a.EntityId).Select(i => i.Name).FirstOrDefault() : null,
-                TargetUnit = a.EntityType == "Unit" ? _db.Units.Where(u => u.Id.ToString() == a.EntityId).Select(u => u.UnitNumber).FirstOrDefault() : null,
-                TargetVisitReport = a.EntityType == "AppointmentVisitReport"
-                    ? _db.AppointmentVisitReports.Where(v => v.Id.ToString() == a.EntityId).Select(v => _db.Appointments.Where(p => p.Id == v.AppointmentId).Select(p => p.Name + " " + p.LastName).FirstOrDefault()).FirstOrDefault()
-                    : null
+                ProjectName = _db.Projects.Where(p => p.Id == a.ProjectId).Select(p => p.Name).FirstOrDefault()
             })
             .AsNoTracking()
             .ToListAsync(ct);
 
-        var data = rows.Select(r => new AuditLogDto(
-            r.Log.Id, r.Log.OccurredAt, r.Log.Category, r.Log.Action, r.Log.Outcome,
-            r.Log.ActorUserId,
-            r.Actor is null ? r.Log.ActorLabel : $"{r.Actor.FirstName} {r.Actor.LastName}".Trim(),
-            r.Actor?.Email ?? r.Log.ActorLabel,
-            r.Log.ActorRoles, r.Log.EntityType, r.Log.EntityId, (r.TargetUser ?? r.TargetProject ?? r.TargetReservation ?? r.TargetAppointment ?? r.TargetClaim ?? r.TargetComment ?? r.TargetVisitReport ?? r.TargetQuartier ?? r.TargetTypeBien ?? r.TargetImmeuble ?? r.TargetUnit)?.Trim(), r.Log.ProjectId, r.ProjectName,
-            ParseChanges(r.Log.Changes), r.Log.Detail, r.Log.IpAddress)).ToList();
+        // Every record an entry touches is named, the main one first: who or what it is and what it belongs to.
+        var data = new List<AuditLogDto>(rows.Count);
+        foreach (var r in rows)
+        {
+            var changes = ParseChanges(r.Log.Changes);
+            var names = new Dictionary<string, string>();
+            foreach (var (type, id) in ChangedRecords(changes).Prepend((r.Log.EntityType, r.Log.EntityId)).Distinct())
+            {
+                if (type is null || id is null || names.ContainsKey($"{type}|{id}") || names.Count >= 12) continue;
+                var name = await _namer.NameAsync(type, id, ct);
+                if (name is not null) names[$"{type}|{id}"] = name;
+            }
+            data.Add(new AuditLogDto(
+                r.Log.Id, r.Log.OccurredAt, r.Log.Category, r.Log.Action, r.Log.Outcome,
+                r.Log.ActorUserId,
+                r.Actor is null ? r.Log.ActorLabel : $"{r.Actor.FirstName} {r.Actor.LastName}".Trim(),
+                r.Actor?.Email ?? r.Log.ActorLabel,
+                r.Log.ActorRoles, r.Log.EntityType, r.Log.EntityId,
+                names.GetValueOrDefault($"{r.Log.EntityType}|{r.Log.EntityId}"),
+                r.Log.ProjectId, r.ProjectName,
+                changes, r.Log.Detail, r.Log.IpAddress,
+                names.Count > 0 ? names : null));
+        }
 
         return new PaginatedResponse<AuditLogDto>(data, request.PageNumber, request.PageSize, total);
+    }
+
+    private static IEnumerable<(string? Type, string? Id)> ChangedRecords(JsonElement? changes)
+    {
+        if (changes is not { ValueKind: JsonValueKind.Array } list) yield break;
+        foreach (var c in list.EnumerateArray())
+        {
+            if (c.ValueKind != JsonValueKind.Object) continue;
+            var entity = c.TryGetProperty("Entity", out var e) || c.TryGetProperty("entity", out e) ? e.GetString() : null;
+            var id = c.TryGetProperty("Id", out var i) || c.TryGetProperty("id", out i) ? i.ToString() : null;
+            yield return (entity, id);
+        }
     }
 
     private static JsonElement? ParseChanges(string? json)

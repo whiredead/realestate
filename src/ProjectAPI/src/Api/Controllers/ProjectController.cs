@@ -568,7 +568,7 @@ public class ProjectsController : ControllerBase
     /// <param name="projectId">The ID of the project to remove.</param>
     /// <returns>The result of the removal operation.</returns>
     [HttpDelete("{projectId}")]
-    [Authorize(Roles = RoleGroups.Admins)]
+    [Authorize(Roles = RoleGroups.GlobalOnly)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -581,6 +581,28 @@ public class ProjectsController : ControllerBase
             return BadRequest(response.Message);
             
         return Ok(response);
+    }
+
+    /// <summary>Archives a project: hidden from the site and default lists, read-only, history kept. Global admin only.</summary>
+    [HttpPost("{projectId:guid}/archive")]
+    [Authorize(Roles = RoleGroups.GlobalOnly)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ArchiveProject(Guid projectId, [FromBody] ProjectAPI.Api.Application.Projects.ArchiveProject.ArchiveProjectCommand? body)
+    {
+        body ??= new();
+        body.ProjectId = projectId;
+        return Ok(await _mediator.Send(body));
+    }
+
+    /// <summary>Restores an archived project. Global admin only.</summary>
+    [HttpPost("{projectId:guid}/restore")]
+    [Authorize(Roles = RoleGroups.GlobalOnly)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RestoreProject(Guid projectId)
+    {
+        return Ok(await _mediator.Send(new ProjectAPI.Api.Application.Projects.ArchiveProject.RestoreProjectCommand { ProjectId = projectId }));
     }
 
     /// <summary>

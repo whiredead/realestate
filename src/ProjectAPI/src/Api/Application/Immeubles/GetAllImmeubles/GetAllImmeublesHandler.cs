@@ -14,6 +14,7 @@ public class GetAllImmeublesHandler : IRequestHandler<GetAllImmeublesQuery, Pagi
 {
     private readonly IImmeubleRepository _repository;
     private readonly ICurrentUser _currentUser;
+    private readonly ProjectAPI.Infrastructure.Context.ApplicationDbContext? _db;
     private readonly ProjectScopeService _projectScope;
 
     /// <summary>
@@ -22,8 +23,9 @@ public class GetAllImmeublesHandler : IRequestHandler<GetAllImmeublesQuery, Pagi
     /// <param name="repository">The project repository to access project data.</param>
     /// <param name="currentUser">Identifies whether the caller is internal staff vs. a public/anonymous visitor.</param>
     /// <param name="projectScope">Enforces §6.4: an internal caller below GLOBAL_ADMIN sees only their assigned projects' buildings.</param>
-    public GetAllImmeublesHandler(IImmeubleRepository repository, ICurrentUser currentUser, ProjectScopeService projectScope)
+    public GetAllImmeublesHandler(IImmeubleRepository repository, ICurrentUser currentUser, ProjectScopeService projectScope, ProjectAPI.Infrastructure.Context.ApplicationDbContext? db = null)
     {
+        _db = db;
         _repository = repository;
         _currentUser = currentUser;
         _projectScope = projectScope;
@@ -69,6 +71,13 @@ public class GetAllImmeublesHandler : IRequestHandler<GetAllImmeublesQuery, Pagi
             {
                 projects = projects.Where(p => scope.Contains(p.ProjectId)).ToList();
             }
+        }
+        else if (_db is not null)
+        {
+            // Visitors never see the buildings of an archived project.
+            var archived = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                _db.Projects.Where(p => p.IsArchived).Select(p => p.Id), cancellationToken);
+            if (archived.Count > 0) projects = projects.Where(p => !archived.Contains(p.ProjectId)).ToList();
         }
 
         var totalItems = projects.Count();

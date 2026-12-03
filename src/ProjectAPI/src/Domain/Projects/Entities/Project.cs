@@ -97,6 +97,16 @@ public class Project
     public bool NotaryAppointmentsOpen { get; set; }
 
     /// <summary>
+    /// Archived by a global admin: hidden from the public site and the default admin
+    /// lists, read-only, every record and its history kept. Restoring clears it.
+    /// Independent from <see cref="StatusGlobal"/>, which keeps its lifecycle value.
+    /// </summary>
+    public bool IsArchived { get; set; }
+    public DateTime? ArchivedAt { get; set; }
+    public string? ArchivedBy { get; set; }
+    public string? ArchiveReason { get; set; }
+
+    /// <summary>
     /// Gets or sets the list of image URLs associated with the project.
     /// </summary>
     public List<string> Images { get; set; } = new List<string>();

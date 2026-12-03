@@ -69,6 +69,7 @@ public class GetPublicFiltersHandler : IRequestHandler<GetPublicFiltersQuery, Pu
         // option that always returns zero results.
         var projects = await _db.Set<Project>()
             .AsNoTracking()
+            .Where(p => !p.IsArchived)
             .OrderBy(p => p.Name)
             .Select(p => new PublicFilterOption
             {

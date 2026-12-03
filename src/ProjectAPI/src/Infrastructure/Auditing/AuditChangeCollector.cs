@@ -33,6 +33,13 @@ public static class AuditChangeCollector
         "PasswordHash", "Password", "SecurityStamp", "ConcurrencyStamp", "TokenHash", "Token", "RefreshToken"
     };
 
+    /// <summary>Columns that tell a deleted record apart (its name, title, number, owner).</summary>
+    private static readonly HashSet<string> IdentityProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Name", "LastName", "FirstName", "BuyerFirstName", "BuyerLastName", "Title", "TitleFr", "NameFr", "Label", "LabelFr",
+        "UnitNumber", "FileName", "Email", "Code", "AppointmentDate", "Status", "Amount", "RoleCode", "UserId", "AgentId"
+    };
+
     /// <summary>Who-did-it columns: the actor is already on the row, so these are not subjects.</summary>
     private static readonly HashSet<string> ActorProperties = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -83,6 +90,14 @@ public static class AuditChangeCollector
                     fields[name] = new AuditFieldChange(null, Format(p.CurrentValue));
                 }
             }
+        }
+        else if (e.State == EntityState.Deleted)
+        {
+            // The row is gone afterwards: keep what identifies it, so the journal says what was deleted.
+            fields = e.Properties
+                .Where(p => IdentityProperties.Contains(p.Metadata.Name) && p.OriginalValue is not null and not "")
+                .ToDictionary(p => p.Metadata.Name, p => new AuditFieldChange(Format(p.OriginalValue), null));
+            if (fields.Count == 0) fields = null;
         }
         return new AuditChange(TypeName(e.Metadata.ClrType), KeyOf(e), op, fields);
     }

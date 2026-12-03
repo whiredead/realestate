@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
@@ -77,14 +77,26 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["JwtSettings:Issuer"],
-            ValidAudience = builder.Configuration["JwtSettings:Audience"],
+            ValidIssuer = RequiredJwtSetting(builder.Configuration, "Issuer"),
+            ValidAudience = RequiredJwtSetting(builder.Configuration, "Audience"),
+            // Only HMAC-SHA256 tokens: refuses "alg: none" and algorithm-swap tricks.
+            ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
+            RequireExpirationTime = true,
+            RequireSignedTokens = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["JwtSettings:SecretKey"]))
         };
         options.Events = new JwtBearerEvents
         {
             OnMessageReceived = context =>
             {
+                // The website's session: the HttpOnly cookie (see AuthCookies), unless a bearer header is sent.
+                if (string.IsNullOrEmpty(context.Request.Headers.Authorization)
+                    && ProjectAPI.Api.Security.AuthCookies.AccessToken(context.Request) is { } cookieToken)
+                {
+                    context.Token = cookieToken;
+                    return Task.CompletedTask;
+                }
+
                 var accessToken = context.Request.Query["access_token"];
                 if (!string.IsNullOrWhiteSpace(accessToken)
                     && context.HttpContext.Request.Path.StartsWithSegments("/hubs/notifications"))
@@ -166,9 +178,16 @@ builder.Services
     .AddApplicationServices()
     .AddInfrastructureServices(builder.Configuration).AddCors(options =>
     {
+        // Only the platform's own sites may call the API from a browser (AllowedOrigins; "*" is ignored).
+        var apiOrigins = (builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? Array.Empty<string>())
+            .Where(o => o != "*")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var apiIsDevelopment = builder.Environment.IsDevelopment();
         options.AddPolicy("AllowAll", builder =>
         {
-            builder.AllowAnyOrigin()
+            builder.SetIsOriginAllowed(origin =>
+                       apiOrigins.Contains(origin) ||
+                       (apiIsDevelopment && Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback))
                    .AllowAnyMethod()
                    .AllowAnyHeader();
         });
@@ -218,6 +237,8 @@ builder.Services.AddHostedService<ProjectAPI.Api.BackgroundJobs.AppointmentRemin
 builder.Services.AddHostedService<ProjectAPI.Api.BackgroundJobs.InstallmentOverdueJob>();
 builder.Services.AddHostedService<ProjectAPI.Api.BackgroundJobs.SavSlaDetectionJob>();
 
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
+
 var app = builder.Build();
 
 // Seed reference and workflow data (spec §6.1, §14–§17).
@@ -242,8 +263,35 @@ if (builder.Environment.IsDevelopment())
 }
 
 
-app.UseSwagger();
-app.UseSwaggerUI();
+// The API map (Swagger) is a development tool: never published in production.
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+else
+{
+    app.UseHsts();
+}
+
+// Security headers on every response; no header naming the server technology.
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "SAMEORIGIN";
+    headers["Referrer-Policy"] = "no-referrer";
+    headers["Content-Security-Policy"] = "frame-ancestors 'self'; object-src 'none'";
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers.Remove("Server");
+        context.Response.Headers.Remove("X-Powered-By");
+        return Task.CompletedTask;
+    });
+    await next();
+});
+
 app
     .UseRouting()
     .UseStaticFiles()
@@ -257,3 +305,12 @@ app.MapControllers();
 app.MapHub<ProjectAPI.Api.Hubs.NotificationHub>("/hubs/notifications").RequireCors("NotificationHub");
 
 app.Run();
+
+/// <summary>A token is trusted only if this API issued it for the platform's site: missing or placeholder values stop the start-up.</summary>
+static string RequiredJwtSetting(IConfiguration configuration, string name)
+{
+    var value = configuration[$"JwtSettings:{name}"];
+    if (string.IsNullOrWhiteSpace(value) || value.StartsWith("your_", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException($"JwtSettings:{name} must be configured with the real {name.ToLowerInvariant()}.");
+    return value;
+}

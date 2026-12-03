@@ -17,6 +17,9 @@ public class ProjectDTO
 
     /// <summary>Notary appointments opened on this project by its admin.</summary>
     public bool NotaryAppointmentsOpen { get; set; }
+    public bool IsArchived { get; set; }
+    public DateTime? ArchivedAt { get; set; }
+    public string? ArchiveReason { get; set; }
     public Guid? QuartierId { get; set; }
     public string? QuartierName { get; set; }
     public string? QuartierDescription { get; set; }

@@ -26,7 +26,7 @@ public class ProjectRepository : BaseRepository<Project>, IProjectRepository
     /// staffing created/changed after Phase 1 would be invisible to a query
     /// still walking that navigation.
     /// </summary>
-    public async Task<(List<ProjectDTO> Items, int TotalCount)> GetProjects(string? UserId, string? Name, string? Location, string Adress, string? Status, IReadOnlyCollection<Guid>? scopeProjectIds, int PageNumber, int PageSize, Guid? Id = null)
+    public async Task<(List<ProjectDTO> Items, int TotalCount)> GetProjects(string? UserId, string? Name, string? Location, string Adress, string? Status, IReadOnlyCollection<Guid>? scopeProjectIds, int PageNumber, int PageSize, Guid? Id = null, bool? archived = false)
     {
         var likedProjectIds = new List<Guid>();
 
@@ -54,7 +54,9 @@ public class ProjectRepository : BaseRepository<Project>, IProjectRepository
                 (string.IsNullOrEmpty(Name) || p.Name.Contains(Name)) &&
                 (string.IsNullOrEmpty(Location) || p.Location.Contains(Location)) &&
                 (string.IsNullOrEmpty(Adress) || p.Address.Contains(Adress)) &&
-                (normalizedStatus == null || p.StatusGlobal == normalizedStatus)
+                (normalizedStatus == null || p.StatusGlobal == normalizedStatus) &&
+                // false: active projects only (the default); true: the archived ones; null: both.
+                (archived == null || p.IsArchived == archived.Value)
             );
 
         // Counted on the same filter as the page (scope included) — the handler
@@ -81,6 +83,9 @@ public class ProjectRepository : BaseRepository<Project>, IProjectRepository
                 p.NumberLikes,
                 p.WarrantyMonths,
                 p.NotaryAppointmentsOpen,
+                p.IsArchived,
+                p.ArchivedAt,
+                p.ArchiveReason,
                 p.QuartierId,
                 p.Quartier,
                 p.Images,
@@ -153,6 +158,9 @@ public class ProjectRepository : BaseRepository<Project>, IProjectRepository
                 NumberLikes = p.NumberLikes,
                 WarrantyMonths = p.WarrantyMonths,
                 NotaryAppointmentsOpen = p.NotaryAppointmentsOpen,
+                IsArchived = p.IsArchived,
+                ArchivedAt = p.ArchivedAt,
+                ArchiveReason = p.ArchiveReason,
                 IsLiked = likedProjectIds.Contains(p.Id),
                 QuartierId = p.QuartierId,
                 QuartierName = p.Quartier != null ? p.Quartier.Name : null,

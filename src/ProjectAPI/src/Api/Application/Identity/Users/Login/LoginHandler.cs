@@ -48,7 +48,11 @@ public class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
             if (user != null)
             {
                 // Sign in the user
-                var result = await _signInManager.PasswordSignInAsync(user, request.Password, false, lockoutOnFailure: false);
+                // Wrong passwords count towards a temporary lockout (brute-force protection).
+                if (!await _signInManager.UserManager.GetLockoutEnabledAsync(user))
+                    await _signInManager.UserManager.SetLockoutEnabledAsync(user, true);
+                // Checks the password (and counts failures) without issuing ASP.NET's own sign-in cookie: the session is the JWT.
+                var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
 
                 // Check if the sign-in was successful
                 if (result.Succeeded)
@@ -81,9 +85,16 @@ public class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
 
                 // A deactivated account: only tell someone who knows the password, so the
                 // message cannot be used to discover which e-mails are registered or disabled.
-                if (result.IsLockedOut && await _signInManager.UserManager.CheckPasswordAsync(user, request.Password))
+                // A deactivated account (locked without end) vs. one locked for a while after too many wrong passwords.
+                var lockoutEnd = await _signInManager.UserManager.GetLockoutEndDateAsync(user);
+                var deactivated = lockoutEnd is { } end && end > DateTimeOffset.UtcNow.AddYears(1);
+                if (result.IsLockedOut && deactivated && await _signInManager.UserManager.CheckPasswordAsync(user, request.Password))
                 {
                     return new LoginResponse { AccessToken = null, IsAutheticated = false, Message = "Account deactivated" };
+                }
+                if (result.IsLockedOut && !deactivated)
+                {
+                    return new LoginResponse { AccessToken = null, IsAutheticated = false, Message = "Trop de tentatives de connexion. Réessayez dans 15 minutes." };
                 }
 
             }        

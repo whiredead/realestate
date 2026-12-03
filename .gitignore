@@ -72,6 +72,10 @@ logs/
 # Ignore environment-specific configuration
 appsettings.*.json
 !appsettings.json
+# The API's settings hold secrets (database password, signing keys): never committed.
+# appsettings.Example.json shows the shape with the secrets blanked out.
+src/ProjectAPI/src/Api/appsettings.json
+!appsettings.Example.json
 .env
 .env.*
 !.env.example

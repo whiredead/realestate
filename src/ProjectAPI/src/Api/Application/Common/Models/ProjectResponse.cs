@@ -23,6 +23,11 @@ public class ProjectResponse
     /// <summary>Notary appointments opened on this project by its admin.</summary>
     public bool NotaryAppointmentsOpen { get; set; }
 
+    /// <summary>Archived by a global admin: hidden from the site, read-only.</summary>
+    public bool IsArchived { get; set; }
+    public DateTime? ArchivedAt { get; set; }
+    public string? ArchiveReason { get; set; }
+
     /// <summary>Needed by the console to edit the quartier itself, not just show its name.</summary>
     public Guid? QuartierId { get; set; }
     public string? QuartierName { get; set; }

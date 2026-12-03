@@ -136,6 +136,7 @@ public static class PublicCatalogueProjection
             .Include(p => p.Quartier)
             .Include(p => p.TypeBiens).ThenInclude(ptb => ptb.TypeBien)
             .AsNoTracking()
+            .Where(p => !p.IsArchived)
             .AsQueryable();
 
         if (projectId.HasValue)

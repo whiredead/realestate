@@ -1,4 +1,4 @@
-using ProjectAPI.Domain.Identity.Entities;
+﻿using ProjectAPI.Domain.Identity.Entities;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -121,7 +121,7 @@ public class ProjectMutationAndDashboardScopeTests
         var admin = new FakeCurrentUser { UserId = "rp-admin-1", Roles = new[] { RoleCodes.ProjectAdmin } };
         var db = _fixture.CreateContext();
         var scope = new ProjectScopeService(db, admin);
-        var handler = new RemoveProjectHandler(db, scope);
+        var handler = new RemoveProjectHandler(db, scope, admin);
 
         var act = async () => await handler.Handle(new RemoveProjectCommand { ProjectId = projectId }, CancellationToken.None);
         await act.Should().ThrowAsync<BusinessRuleException>(
@@ -133,16 +133,16 @@ public class ProjectMutationAndDashboardScopeTests
     }
 
     [Fact]
-    public async Task RemoveProject_ProjectAdmin_WithMembership_Succeeds()
+    public async Task RemoveProject_GlobalAdmin_Succeeds()
     {
         RequireDatabase();
         var projectId = await SeedProjectAsync("RemoveProject-authorized");
-        await SeedMembershipAsync(projectId, "rp-admin-2", RoleCodes.ProjectAdmin);
 
-        var admin = new FakeCurrentUser { UserId = "rp-admin-2", Roles = new[] { RoleCodes.ProjectAdmin } };
+        // Deleting a project is a global-admin action; a project admin archives nothing and deletes nothing.
+        var admin = new FakeCurrentUser { UserId = "rp-admin-2", Roles = new[] { RoleCodes.GlobalAdmin } };
         var db = _fixture.CreateContext();
         var scope = new ProjectScopeService(db, admin);
-        var handler = new RemoveProjectHandler(db, scope);
+        var handler = new RemoveProjectHandler(db, scope, admin);
 
         var result = await handler.Handle(new RemoveProjectCommand { ProjectId = projectId }, CancellationToken.None);
         result.Success.Should().BeTrue();

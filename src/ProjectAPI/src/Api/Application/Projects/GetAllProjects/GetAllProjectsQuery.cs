@@ -34,6 +34,9 @@ public class GetAllProjectsQuery : IRequest<PaginatedResponse<ProjectResponse>>
     /// </summary>
     public int? MaxSellableSurfaceRange { get; set; }
 
+    /// <summary>Admin list only: true shows the archived projects instead of the active ones. Visitors never see archived projects.</summary>
+    public bool Archived { get; set; }
+
     /// <summary>
     /// The current page number.
     /// </summary>

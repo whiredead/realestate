@@ -31,7 +31,7 @@ public class GetPublicProjectHandler : IRequestHandler<GetPublicProjectQuery, Pu
         var project = await _db.Set<Project>()
             .Include(p => p.Quartier)
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct)
+            .FirstOrDefaultAsync(p => p.Id == request.ProjectId && !p.IsArchived, ct)
             ?? throw new NotFoundException($"Project {request.ProjectId} not found.");
 
 
@@ -159,7 +159,7 @@ public class GetPublicPlanHandler : IRequestHandler<GetPublicPlanQuery, PublicPl
         var project = await _db.Set<Project>()
             .Include(p => p.Quartier)
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct)
+            .FirstOrDefaultAsync(p => p.Id == request.ProjectId && !p.IsArchived, ct)
             ?? throw new NotFoundException($"Project {request.ProjectId} not found.");
 
 

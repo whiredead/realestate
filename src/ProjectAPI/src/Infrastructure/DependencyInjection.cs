@@ -65,7 +65,13 @@ public static class DependencyInjection
     {
         // Role, not IdentityRole: AspNetRoles carries a NOT NULL DisplayName
         // that the framework type does not map (see Domain.Identity.Role).
-        services.AddIdentity<User, Role>()
+        services.AddIdentity<User, Role>(o =>
+            {
+                // Brute force: 5 wrong passwords lock the account for 15 minutes.
+                o.Lockout.MaxFailedAccessAttempts = 5;
+                o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+                o.Lockout.AllowedForNewUsers = true;
+            })
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddDefaultTokenProviders();
     }

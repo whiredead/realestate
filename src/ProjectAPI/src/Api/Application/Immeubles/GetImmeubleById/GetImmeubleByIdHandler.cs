@@ -13,14 +13,20 @@ namespace ProjectAPI.Api.Application.Immeubles.GetImmeubleById;
 public class GetImmeubleByIdHandler : IRequestHandler<GetImmeubleByIdQuery, ImmeubleResponse>
 {
     private readonly IImmeubleRepository _repository;
+    private readonly ProjectAPI.Api.Application.Common.Security.ICurrentUser? _currentUser;
+    private readonly ProjectAPI.Infrastructure.Context.ApplicationDbContext? _db;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GetImmeubleByIdHandler"/> class.
     /// </summary>
     /// <param name="repository">The project repository.</param>
-    public GetImmeubleByIdHandler(IImmeubleRepository repository)
+    public GetImmeubleByIdHandler(IImmeubleRepository repository,
+        ProjectAPI.Api.Application.Common.Security.ICurrentUser? currentUser = null,
+        ProjectAPI.Infrastructure.Context.ApplicationDbContext? db = null)
     {
         _repository = repository;
+        _currentUser = currentUser;
+        _db = db;
     }
 
     /// <summary>
@@ -40,6 +46,13 @@ public class GetImmeubleByIdHandler : IRequestHandler<GetImmeubleByIdQuery, Imme
         );
 
         var immeuble = immeubles.FirstOrDefault();
+        // A visitor asking for a building of an archived project gets the same answer as for a missing one.
+        var isInternal = _currentUser is { IsAuthenticated: true } u && ProjectAPI.Domain.Users.Entities.RoleCodes.Internal.Any(u.IsInRole);
+        if (immeuble != null && !isInternal && _db is not null
+            && _db.Projects.Any(p => p.Id == immeuble.ProjectId && p.IsArchived))
+        {
+            immeuble = null;
+        }
         if (immeuble == null)
         {
             throw new NotFoundException($"Immeuble with ID {request.Id} not found.");

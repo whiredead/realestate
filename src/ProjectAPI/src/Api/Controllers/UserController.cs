@@ -56,6 +56,13 @@ public class UserController : ControllerBase
         // structured 422 and logs unexpected ones. The old catch returned the raw
         // exception message as a plain-text 400.
         var result = await _mediator.Send(command);
+        // The website keeps its session in HttpOnly cookies: the tokens are set there and left out of the body.
+        if (result.IsAutheticated && ProjectAPI.Api.Security.AuthCookies.Requested(Request)
+            && result.AccessToken is { } access && result.RefreshToken is { } refresh)
+        {
+            ProjectAPI.Api.Security.AuthCookies.Write(Response, access, refresh);
+            result = result with { AccessToken = null, RefreshToken = null };
+        }
         return Ok(result);
     }
 

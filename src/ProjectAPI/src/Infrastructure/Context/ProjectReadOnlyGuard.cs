@@ -37,6 +37,11 @@ internal static class ProjectReadOnlyGuard
             .ToList();
         if (entries.Count == 0) return;
 
+        // Archiving or restoring a project (finalised or not) only touches its archive fields: the one write let through.
+        if (entries.All(e => e.Entity is Project && e.State == EntityState.Modified
+                && e.Properties.Where(p => p.IsModified).All(p => ArchiveFields.Contains(p.Metadata.Name))))
+            return;
+
         var refs = new ProjectRefs();
 
         foreach (var e in entries)
@@ -105,12 +110,16 @@ internal static class ProjectReadOnlyGuard
         var projectIdList = projectIds.ToList();
         var stored = await db.Set<Project>().AsNoTracking()
             .Where(p => projectIdList.Contains(p.Id))
-            .Select(p => new { p.Id, p.StatusGlobal })
+            .Select(p => new { p.Id, p.StatusGlobal, p.IsArchived })
             .ToListAsync(ct);
 
-        var readOnly = stored.FirstOrDefault(p => ProjectStatusCodes.IsReadOnly(p.StatusGlobal));
-        if (readOnly is not null) throw new ProjectReadOnlyException(readOnly.Id);
+        // An archived project is read-only too.
+        var readOnly = stored.FirstOrDefault(p => ProjectStatusCodes.IsReadOnly(p.StatusGlobal) || p.IsArchived);
+        if (readOnly is not null) throw new ProjectReadOnlyException(readOnly.Id, readOnly.IsArchived && !ProjectStatusCodes.IsReadOnly(readOnly.StatusGlobal));
     }
+
+    private static readonly HashSet<string> ArchiveFields =
+        [nameof(Project.IsArchived), nameof(Project.ArchivedAt), nameof(Project.ArchivedBy), nameof(Project.ArchiveReason)];
 
     /// <summary>For a moved/deleted row the stored (original) parent is what counts.</summary>
     private static Guid Original(EntityEntry e, string property, Guid current) =>
