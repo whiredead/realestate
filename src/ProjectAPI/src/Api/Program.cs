@@ -7,6 +7,17 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// The hosting environment may still carry placeholder token settings ("your_issuer"): the trusted
+// issuer/audience from TokenTrust then apply, so issuing and validating always use the real values.
+foreach (var name in new[] { "Issuer", "Audience" })
+{
+    var current = builder.Configuration[$"JwtSettings:{name}"];
+    var trusted = builder.Configuration[$"TokenTrust:{name}"];
+    if ((string.IsNullOrWhiteSpace(current) || current.StartsWith("your_", StringComparison.OrdinalIgnoreCase))
+        && !string.IsNullOrWhiteSpace(trusted))
+        builder.Configuration[$"JwtSettings:{name}"] = trusted;
+}
+
 
 // Configure Logging
 builder.Logging
