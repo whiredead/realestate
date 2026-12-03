@@ -278,16 +278,35 @@ if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("See
 // Pending database migrations are applied when the API starts (only those the database lacks),
 // so a deployment needs no database credentials. A failed migration stops the start-up rather than
 // running new code on an old schema. Migrations must stay compatible with the version still running.
+// The database may be waking up (Azure SQL auto-pause) or briefly unreachable: retry, and if it
+// stays unreachable start anyway — exactly as before this step existed — rather than crash-loop.
 if (app.Configuration.GetValue("Database:MigrateOnStartup", !app.Environment.IsDevelopment()))
 {
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<ProjectAPI.Infrastructure.Context.ApplicationDbContext>();
-    var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
-    if (pending.Count > 0)
+    for (var attempt = 1; ; attempt++)
     {
-        app.Logger.LogInformation("Applying {Count} database migration(s): {Names}", pending.Count, string.Join(", ", pending));
-        db.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
-        await db.Database.MigrateAsync();
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ProjectAPI.Infrastructure.Context.ApplicationDbContext>();
+            var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+            if (pending.Count > 0)
+            {
+                app.Logger.LogInformation("Applying {Count} database migration(s): {Names}", pending.Count, string.Join(", ", pending));
+                db.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
+                await db.Database.MigrateAsync();
+            }
+            break;
+        }
+        catch (Exception ex) when (attempt < 6)
+        {
+            app.Logger.LogWarning(ex, "Database not reachable for migrations (attempt {Attempt}/6), retrying in 10 s", attempt);
+            await Task.Delay(TimeSpan.FromSeconds(10));
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogError(ex, "Database migrations skipped: database unreachable. The API starts without them.");
+            break;
+        }
     }
 }
 
