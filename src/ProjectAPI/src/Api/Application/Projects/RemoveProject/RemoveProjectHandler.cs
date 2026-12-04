@@ -130,7 +130,8 @@ public class RemoveProjectHandler : IRequestHandler<RemoveProjectCommand, Remove
             ActorRoles = _user.Roles.Count > 0 ? string.Join(",", _user.Roles) : null,
             EntityType = "Project",
             EntityId = id.ToString(),
-            Changes = JsonSerializer.Serialize(new[] { new { Entity = "Project", Id = id.ToString(), Op = "Deleted", Fields = new Dictionary<string, object?> { ["Name"] = new { From = project.Name, To = (string?)null } } } }),
+            // Same shape as every other journal row (camelCase, see AuditSaveChangesInterceptor): the page reads entity/op/fields.
+            Changes = JsonSerializer.Serialize(new[] { new { entity = "Project", id = id.ToString(), op = "Deleted", fields = new Dictionary<string, object?> { ["Name"] = new { from = project.Name, to = (string?)null } } } }),
             Detail = $"Projet « {project.Name} » supprimé avec toute sa configuration."
         });
         await _db.SaveChangesAsync(ct);
