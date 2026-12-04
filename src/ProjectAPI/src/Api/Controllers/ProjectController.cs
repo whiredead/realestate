@@ -583,6 +583,14 @@ public class ProjectsController : ControllerBase
         return Ok(response);
     }
 
+    /// <summary>Every figure of one project (stock, reservations, sales, visits, notary, after-sales) in one call.</summary>
+    [HttpGet("{projectId:guid}/overview")]
+    [Authorize(Roles = RoleGroups.Admins)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetProjectOverview(Guid projectId, CancellationToken ct) =>
+        Ok(await _mediator.Send(new ProjectAPI.Api.Application.Projects.ProjectOverview.GetProjectOverviewQuery(projectId), ct));
+
     /// <summary>Archives a project: hidden from the site and default lists, read-only, history kept. Global admin only.</summary>
     [HttpPost("{projectId:guid}/archive")]
     [Authorize(Roles = RoleGroups.GlobalOnly)]
