@@ -6,7 +6,7 @@
 # Database: the API applies its pending migrations itself when it starts (Program.cs), with the
 # connection string Azure already holds, so this pipeline needs no database access.
 #
-# One-time Azure set-up (an Azure admin): infra/setup-github-deploy.ps1 — it prints AZURE_CLIENT_ID.
+# One-time Azure set-up (an Azure admin): deployment/azure/setup-github-deploy.ps1 — it prints AZURE_CLIENT_ID.
 name: Deploy API
 
 on:
@@ -28,7 +28,7 @@ concurrency:
 env:
   # Identifiers, not secrets: they say which Azure identity to use, and Azure only accepts it
   # from this repository's main branch.
-  AZURE_CLIENT_ID: "b72e89af-e983-49d1-ae61-bb34a66beea2" # sam-github-deploy (infra/setup-github-deploy.ps1)
+  AZURE_CLIENT_ID: "b72e89af-e983-49d1-ae61-bb34a66beea2" # sam-github-deploy (deployment/azure/setup-github-deploy.ps1)
   AZURE_TENANT_ID: "3bd72a86-a8ea-44a6-a899-f3cccbedf027"
   AZURE_SUBSCRIPTION_ID: "463ac4cc-d1f4-4fa6-8ba3-8d0e6191b06a"
   APP_NAME: app-gpia1539-project

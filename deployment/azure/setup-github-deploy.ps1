@@ -1,6 +1,6 @@
 # ONE-TIME set-up, run once by an Azure admin (Owner or User Access Administrator on the apps):
 #   az login
-#   powershell -ExecutionPolicy Bypass -File .\infra\setup-github-deploy.ps1
+#   powershell -ExecutionPolicy Bypass -File .\deployment\azure\setup-github-deploy.ps1
 #
 # It lets the GitHub pipelines of whiredead/realestate and whiredead/realestateFront deploy from
 # their main branch WITHOUT any secret or publish profile (OpenID Connect):

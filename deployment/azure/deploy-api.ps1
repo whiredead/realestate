@@ -1,5 +1,5 @@
 # Publishes ProjectAPI (auth + projects) and deploys it to the Azure web app (Linux).
-# Usage (from this folder):  powershell -ExecutionPolicy Bypass -File .\deploy-api.ps1
+# Usage (from the repository root):  powershell -ExecutionPolicy Bypass -File .\deployment\azure\deploy-api.ps1
 # Add -Migrate to apply pending EF migrations to the Azure database first.
 # Credentials come from the publish profile; the connection string from appsettings.Development.json (local, not in git).
 # The API also applies pending migrations itself at start-up, so -Migrate is optional.
@@ -8,7 +8,8 @@ param(
     [switch]$Migrate
 )
 $ErrorActionPreference = "Stop"
-Set-Location $PSScriptRoot
+# Run from the repository root (this script lives in deployment\azure\).
+Set-Location (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
 
 $api = "src\ProjectAPI\src\Api\ProjectAPI.Api.csproj"
 $infra = "src\ProjectAPI\src\Infrastructure\ProjectAPI.Infrastructure.csproj"
