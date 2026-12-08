@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Authorization;
+using ProjectAPI.Domain.Users.Entities;
 using ProjectAPI.Api.Application.Feedbacks.GetFeedback;
 using ProjectAPI.Api.Application.Feedbacks.GetFeedbackById;
 using ProjectAPI.Api.Application.Feedbacks.SubmitFeedback;
@@ -30,8 +31,8 @@ public class FeedbackController : ControllerBase
     /// <param name="command">The feedback command containing user ID, project ID, rating, and comments.</param>
     /// <returns>A response indicating the result of the feedback submission.</returns>
     [HttpPost("submit-feedback")]
-    //[CustomAuthorize("Acheteur")]
-    [AllowAnonymous]
+    // Signed-in buyers only (08/12 review); the handler checks the confirmed sale.
+    [Authorize(Roles = RoleCodes.Buyer)]
     public async Task<IActionResult> SubmitFeedback([FromBody] SubmitFeedbackCommand command)
     {
         var result = await _mediator.Send(command);

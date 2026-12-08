@@ -248,7 +248,7 @@ public class ProjectMutationAndDashboardScopeTests
         var admin = new FakeCurrentUser { UserId = "dash-admin-1", Roles = new[] { RoleCodes.ProjectAdmin } };
         var db = _fixture.CreateContext();
         var scope = new ProjectScopeService(db, admin);
-        var handler = new GetAdminDashboardHandler(db, scope);
+        var handler = new GetAdminDashboardHandler(db, scope, admin);
 
         var result = await handler.Handle(new AdminDashboardQuery(), CancellationToken.None);
 
@@ -266,7 +266,7 @@ public class ProjectMutationAndDashboardScopeTests
         var globalAdmin = new FakeCurrentUser { UserId = "dash-global-admin", Roles = new[] { RoleCodes.GlobalAdmin } };
         var db = _fixture.CreateContext();
         var scope = new ProjectScopeService(db, globalAdmin);
-        var handler = new GetAdminDashboardHandler(db, scope);
+        var handler = new GetAdminDashboardHandler(db, scope, globalAdmin);
 
         var result = await handler.Handle(new AdminDashboardQuery(), CancellationToken.None);
 

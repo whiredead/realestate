@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Security;
 using ProjectAPI.Domain.Immeubles.Entities;
 using ProjectAPI.Domain.Projects.Entities;
@@ -30,14 +30,16 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
 {
     private readonly ApplicationDbContext _context;
     private readonly ProjectScopeService _projectScope;
+    private readonly ICurrentUser _currentUser;
 
     /// <summary>A building at or above this sell-through is "nearing full sell-out" and worth surfacing for restocking/new-phase decisions.</summary>
     private const double NearSelloutThresholdPct = 90.0;
 
-    public GetAdminDashboardHandler(ApplicationDbContext context, ProjectScopeService projectScope)
+    public GetAdminDashboardHandler(ApplicationDbContext context, ProjectScopeService projectScope, ICurrentUser currentUser)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _projectScope = projectScope;
+        _currentUser = currentUser;
     }
 
     public async Task<AdminDashboardResponse> Handle(AdminDashboardQuery request, CancellationToken cancellationToken)
@@ -304,6 +306,13 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
                 SalesCount = salesCount,
                 SalesVolume = sd?.SalesVolume ?? 0
             });
+        }
+
+        // 08/12 review: a sales agent sees their own performance, not their colleagues'.
+        // Admins keep the whole table.
+        if (!_currentUser.IsGlobalAdmin && !_currentUser.IsInRole(RoleCodes.ProjectAdmin))
+        {
+            agentPerformanceList = agentPerformanceList.Where(a => a.AgentId == _currentUser.UserId).ToList();
         }
 
         response.AgentsPerformance = agentPerformanceList

@@ -67,7 +67,7 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = RoleGroups.Admins)] // §6.3 Catalogue: "A périmètre" — création réservée aux admins.
+    [Authorize(Roles = RoleGroups.GlobalOnly)] // 08/12 review: a project admin works only on their own project; creating a project is the global admin's.
     public async Task<IActionResult> CreateProject([FromBody] CreateProjectCommand command)
     {
         var result = await _mediator.Send(command);

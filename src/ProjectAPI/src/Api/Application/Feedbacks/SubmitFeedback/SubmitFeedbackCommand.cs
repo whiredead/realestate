@@ -5,7 +5,8 @@
     /// </summary>
     public class SubmitFeedbackCommand : IRequest<string>
     {
-        public string UserId { get; set; }
+        /// <summary>Ignored: the author is the signed-in account.</summary>
+        public string? UserId { get; set; }
         public Guid? ProjectId { get; set; } // Nullable, can be feedback on project or app
         public int Rating { get; set; } // Rating from 1 to 5
         public string Comments { get; set; } // User's feedback comments
