@@ -60,6 +60,22 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
                 : new List<Guid>();
         }
 
+        // Archived projects are out of the business figures (stock, sales, progress),
+        // unless the caller filtered on that very project.
+        if (!request.ProjectId.HasValue)
+        {
+            var archivedIds = await _context.Projects.AsNoTracking()
+                .Where(p => p.IsArchived)
+                .Select(p => p.Id)
+                .ToListAsync(cancellationToken);
+            if (archivedIds.Count > 0)
+            {
+                scopedProjectIds = scopedProjectIds is null
+                    ? await _context.Projects.AsNoTracking().Where(p => !p.IsArchived).Select(p => p.Id).ToListAsync(cancellationToken)
+                    : scopedProjectIds.Where(id => !archivedIds.Contains(id)).ToList();
+            }
+        }
+
         // Agents/units/sales resolve to a project via unit -> immeuble ->
         // project (Unit.ProjectId is actually the FK to Immeuble — see
         // Unit.cs doc comment); membership resolves an agent to a project
@@ -435,7 +451,8 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
 
     private IQueryable<Sale> SalesQuery(List<Guid>? scopedUnitIds, DateTime start, DateTime end)
     {
-        var query = _context.Set<Sale>().Where(s => s.SaleDate >= start && s.SaleDate < end);
+        // Only sales completed at the notary, like the sales page and the project page.
+        var query = _context.Set<Sale>().Where(s => s.Status == SaleStatus.Confirmed && s.SaleDate >= start && s.SaleDate < end);
         if (scopedUnitIds is not null)
         {
             query = query.Where(s => scopedUnitIds.Contains(s.UnitId));
@@ -538,7 +555,7 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
             from s in _context.Set<Sale>()
             join u in _context.Set<UnitEntity>() on s.UnitId equals u.Id
             join im in _context.Set<Immeuble>() on u.ProjectId equals im.Id
-            where projectIdSet.Contains(im.ProjectId)
+            where projectIdSet.Contains(im.ProjectId) && s.Status == SaleStatus.Confirmed
             select new { s.SaleDate, s.UnitId, ProjectId = im.ProjectId, ProjectName_ = im.Name };
 
         var sales = await salesQuery.ToListAsync(ct);

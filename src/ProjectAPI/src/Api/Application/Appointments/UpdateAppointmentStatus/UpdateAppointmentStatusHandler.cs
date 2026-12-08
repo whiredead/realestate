@@ -89,6 +89,15 @@ public class UpdateAppointmentStatusHandler : IRequestHandler<UpdateAppointmentS
             throw BusinessRuleException.InvalidStatusTransition(currentStatus.ToString(), targetStatus.ToString());
         }
 
+        // A visit cannot be marked done before it has taken place (an appointment in 2030 was "Effectué").
+        if (targetStatus == AppointmentAttemptStatus.Completed && currentStatus != targetStatus
+            && appointment.AppointmentDate > DateTime.UtcNow)
+        {
+            throw new BusinessRuleException(
+                BusinessErrorCodes.ValidationFailed,
+                "Ce rendez-vous n'a pas encore eu lieu : il ne peut pas être marqué « Effectué » avant sa date.");
+        }
+
         // §10.1 — a reschedule proposal replaces the slot in place; the
         // requester must accept it before the attempt becomes CONFIRMED.
         if (targetStatus == AppointmentAttemptStatus.RescheduleProposed)
