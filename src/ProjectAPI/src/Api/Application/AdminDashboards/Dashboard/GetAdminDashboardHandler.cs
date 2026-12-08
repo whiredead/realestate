@@ -421,7 +421,7 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
 
         var milestones = await _context.Set<ProjectAPI.Domain.Construction.Entities.ConstructionMilestone>().AsNoTracking()
             .Where(m => ids.Contains(m.ProjectId))
-            .Select(m => new { m.ProjectId, m.WeightPercent, m.Status })
+            .Select(m => new { m.ProjectId, m.WeightPercent, m.Status, m.IsValidated })
             .ToListAsync(ct);
         var byProject = milestones.GroupBy(m => m.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
 
@@ -429,7 +429,8 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
         {
             if (!byProject.TryGetValue(p.Id, out var ms) || ms.Sum(m => m.WeightPercent) <= 0) return (double)p.OverAllProgress;
             var total = ms.Sum(m => m.WeightPercent);
-            var done = ms.Where(m => m.Status == ProjectAPI.Domain.Construction.Entities.MilestoneStatus.Completed).Sum(m => m.WeightPercent);
+            // Finished AND validated, the rule of the project page and the client space.
+            var done = ms.Where(m => m.IsValidated && m.Status == ProjectAPI.Domain.Construction.Entities.MilestoneStatus.Completed).Sum(m => m.WeightPercent);
             return (double)(done * 100m / total);
         }).ToList();
         response.ConstructionProgressPct = progress.Count == 0 ? 0 : Math.Round(progress.Average(), 1);

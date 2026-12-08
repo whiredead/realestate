@@ -1,3 +1,4 @@
+using ProjectAPI.Api.Application.Common.Construction;
 using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
@@ -86,6 +87,8 @@ public class AddMilestoneHandler : IRequestHandler<AddMilestoneCommand, AddMiles
         };
 
         _db.Add(milestone);
+        // A new weight changes the share of every other milestone.
+        await ConstructionProgress.RefreshAsync(_db, milestone.ProjectId, ct);
         await _db.SaveChangesAsync(ct);
 
         return new AddMilestoneResponse { MilestoneId = milestone.Id, Message = "Jalon créé." };
