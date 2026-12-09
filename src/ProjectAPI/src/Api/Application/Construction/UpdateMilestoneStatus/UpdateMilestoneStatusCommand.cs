@@ -1,4 +1,3 @@
-using ProjectAPI.Api.Application.Common.Construction;
 using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
@@ -54,7 +53,6 @@ public class UpdateMilestoneStatusHandler
             milestone.ActualDate = request.ActualDate;
         }
 
-        await ConstructionProgress.RefreshAsync(_db, milestone.ProjectId, ct);
         await _db.SaveChangesAsync(ct);
 
         return new UpdateMilestoneStatusResponse

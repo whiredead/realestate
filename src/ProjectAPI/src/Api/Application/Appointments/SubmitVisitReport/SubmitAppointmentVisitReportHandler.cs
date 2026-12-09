@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
-using ProjectAPI.Domain.FinalVisits.Entities;
 using ProjectAPI.Domain.Appointments.Entities;
 using ProjectAPI.Domain.Appointments.Interfaces;
 using ProjectAPI.Domain.Users.Entities;
@@ -54,21 +53,6 @@ public class SubmitAppointmentVisitReportHandler
                 BusinessErrorCodes.Unauthorized,
                 "Ce rendez-vous n'est pas affecté à votre compte.",
                 StatusCodes.Status403Forbidden);
-        }
-
-        // A visit report describes a visit that happened: not a cancelled or refused one, nor one still to come.
-        if (Enum.TryParse<AppointmentAttemptStatus>(appointment.Status, out var status)
-            && status is AppointmentAttemptStatus.Cancelled or AppointmentAttemptStatus.Rejected)
-        {
-            throw new BusinessRuleException(
-                BusinessErrorCodes.ValidationFailed,
-                "Ce rendez-vous a été annulé : il n'a pas de compte rendu de visite.");
-        }
-        if (appointment.AppointmentDate > DateTime.UtcNow)
-        {
-            throw new BusinessRuleException(
-                BusinessErrorCodes.ValidationFailed,
-                "Ce rendez-vous n'a pas encore eu lieu : le compte rendu se saisit après la visite.");
         }
 
         if (!VisitInterestLevelCodes.All.Contains(request.InterestLevel))

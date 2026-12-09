@@ -36,8 +36,6 @@ public class MyReservationSummary : IHasUnitLocation
 
     public decimal TotalPropertyPrice { get; set; }
     public decimal? FinalPrice { get; set; }
-    /// <summary>The booking deposit actually paid, so the buyer sees the real amount (not the price).</summary>
-    public decimal ReservationAmount { get; set; }
     public DateTime ReservationDate { get; set; }
     public DateTime? ValidatedAt { get; set; }
 

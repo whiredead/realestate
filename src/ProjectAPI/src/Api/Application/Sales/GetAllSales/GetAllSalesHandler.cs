@@ -38,10 +38,6 @@ public class GetAllSalesHandler : IRequestHandler<GetAllSalesQuery, AllSalesResp
             join im in _db.Set<Immeuble>() on u.ProjectId equals im.Id
             join p in _db.Projects on im.ProjectId equals p.Id
             where scopedProjectIds == null || scopedProjectIds.Contains(im.ProjectId)
-            // A sale counts once the notary has completed it: drafts and sales awaiting the deed
-            // are still reservations, and cancelled ones never happened. The project page and the
-            // dashboard count the same set, so every page shows the same amounts.
-            where s.Status == SaleStatus.Confirmed
             select new
             {
                 s.Id,

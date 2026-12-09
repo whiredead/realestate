@@ -1,4 +1,3 @@
-using ProjectAPI.Api.Application.Common.Construction;
 using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Security;
 using ProjectAPI.Domain.Construction.Entities;
@@ -17,9 +16,7 @@ public class ValidateMilestoneHandler : IRequestHandler<ValidateMilestoneCommand
         var milestone = await _db.Set<ConstructionMilestone>().FirstOrDefaultAsync(x => x.Id == request.MilestoneId, ct) ?? throw new KeyNotFoundException("Jalon introuvable.");
         await _scope.EnsureProjectAccessAsync(milestone.ProjectId, ct);
         if (milestone.Status != MilestoneStatus.Completed) throw new InvalidOperationException("Le jalon doit être terminé avant validation.");
-        milestone.IsValidated = true;
-        await ConstructionProgress.RefreshAsync(_db, milestone.ProjectId, ct);
-        await _db.SaveChangesAsync(ct);
+        milestone.IsValidated = true; await _db.SaveChangesAsync(ct);
         return new ValidateMilestoneResponse { MilestoneId = milestone.Id, IsValidated = true };
     }
 }

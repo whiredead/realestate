@@ -1,4 +1,3 @@
-using ProjectAPI.Api.Application.Common.Validation;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Exceptions;
@@ -146,8 +145,6 @@ namespace ProjectAPI.Api.Application.Reservations.CreateReservation
                 // no catalogue price yet, so older/incomplete stock still works.
                 var catalogPrice = unit.LatestPrice ?? request.TotalPropertyPrice;
                 var finalPrice = catalogPrice - request.Discount;
-                // The catalogue price may differ from the submitted one: check the price actually frozen.
-                ReservationAmountRules.Ensure(finalPrice, request.ReservationAmount);
 
                 // Create reservation - buyerId and notaireId are stored as-is without validation
                 var reservation = new Reservation

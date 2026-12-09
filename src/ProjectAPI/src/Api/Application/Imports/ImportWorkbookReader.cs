@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using ClosedXML.Excel;
 using NPOI.HSSF.UserModel;
@@ -161,22 +161,12 @@ public static class ImportWorkbookReader
                 RawJson = JsonSerializer.Serialize(new { name = buildingName })
             });
 
-            // The workbook writes the floor label (RDC, 1ER…) on the first apartment of each
-            // floor only: the rows below it belong to the same floor.
-            string? currentFloor = null;
-            var seenUnits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var r = headers.Value.rowIndex + 1; r <= sheet.LastRowNum; r++)
             {
                 var row = sheet.GetRow(r);
                 if (row is null || IsBlank(row)) continue;
-                var unit = ParseLegacyUnitRow(row, buildingName, headers.Value.columns, currentFloor);
+                var unit = ParseLegacyUnitRow(row, buildingName, headers.Value.columns);
                 if (string.IsNullOrWhiteSpace(unit.UnitNumber)) continue; // totals / notes below the grid
-                if (!string.IsNullOrWhiteSpace(unit.Floor)) currentFloor = unit.Floor;
-                if (!seenUnits.Add(unit.UnitNumber))
-                {
-                    unit.IsValid = false;
-                    unit.Error = string.Join(" ", new[] { unit.Error, "Ce numéro d'appartement apparaît deux fois dans l'onglet." }.Where(e => !string.IsNullOrWhiteSpace(e)));
-                }
                 result.Units.Add(unit);
                 totalRows++;
                 if (totalRows > MaxRows)
@@ -212,7 +202,7 @@ public static class ImportWorkbookReader
         return null;
     }
 
-    private static UnitRow ParseLegacyUnitRow(IRow row, string buildingName, Dictionary<string, int> columns, string? currentFloor = null)
+    private static UnitRow ParseLegacyUnitRow(IRow row, string buildingName, Dictionary<string, int> columns)
     {
         string Read(params string[] aliases)
         {
@@ -227,33 +217,11 @@ public static class ImportWorkbookReader
         var priceSv = TryParseDecimalOrNull(Read("PRIX SV"));
         var priceSv1 = TryParseDecimalOrNull(Read("PRIX SV1"));
         // The business workbook uses several dated names for the final price.
-        var latestPrice = TryParseDecimalOrNull(Read("PRIX TOTAL 161124", "PRIX 161124", "PRIX 06 11", "PRIX", "TOTAL 161124", "TOTAL"));
-        // Some tabs (Dahlia) head their price columns with the pricing date only, which
-        // Excel stores as a day number (e.g. 45544 = 09/09/2024). Without any named price
-        // column, the right-most dated column is the total price (price per m² × SV).
-        if (priceSv is null && priceSv1 is null && latestPrice is null
-            && columns.Where(c => IsExcelDateHeader(c.Key)).OrderByDescending(c => c.Value).Select(c => (int?)c.Value).FirstOrDefault() is int datedColumn)
-        {
-            latestPrice = TryParseDecimalOrNull(CellText(row.GetCell(datedColumn)).Trim());
-        }
-        // A sold unit has an empty price in the workbook (its total formula then shows 0):
-        // treat it as "no price", not as a price of 0 MAD.
-        if (priceSv <= 0) priceSv = null;
-        if (priceSv1 <= 0) priceSv1 = null;
-        if (latestPrice <= 0) latestPrice = null;
+        var latestPrice = TryParseDecimalOrNull(Read("PRIX TOTAL 161124", "PRIX 161124", "PRIX 06 11", "PRIX"));
         var calculated = UnitPricingCalculator.Calculate(new UnitPricingInput(apartment, balcony, terrace, garden, priceSv, priceSv1, latestPrice));
 
-        // The numeric "Etage" column is filled on every row and is reliable; the "ETG" label
-        // is written on the first apartment of a floor only and is sometimes wrong (Camélia
-        // labels its 1st floor "2éme"). Name the floor from the number when there is one.
-        // When "Etage" is blank, the apartment number "building-floor-apartment" (2-5-1) says it.
+        var floor = Read("ETG", "ETAGE");
         var unitNumber = Read("N APP", "NO APP", "N° APP");
-        var floorMatch = System.Text.RegularExpressions.Regex.Match(unitNumber, @"^\s*\d+\s*-\s*(\d+)\s*-\s*\d+\s*$");
-        var floor = int.TryParse(Read("ETAGE"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var level) && level >= 0
-            ? FloorLabel(level)
-            : floorMatch.Success ? FloorLabel(int.Parse(floorMatch.Groups[1].Value, CultureInfo.InvariantCulture))
-            : Read("ETG");
-        if (string.IsNullOrWhiteSpace(floor)) floor = currentFloor ?? string.Empty;
         var result = new UnitRow
         {
             RowNumber = row.RowNum + 1,
@@ -279,7 +247,6 @@ public static class ImportWorkbookReader
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(floor)) errors.Add("L'étage est obligatoire.");
         if (string.IsNullOrWhiteSpace(unitNumber)) errors.Add("Le numéro du bien est obligatoire.");
-        if (apartment is null or <= 0) errors.Add("La surface habitable (SUP APP) est obligatoire.");
         result.IsValid = errors.Count == 0;
         result.Error = errors.Count == 0 ? null : string.Join(" ", errors);
         return result;
@@ -299,29 +266,12 @@ public static class ImportWorkbookReader
         {
             CellType.Numeric => cell.NumericCellValue.ToString(CultureInfo.InvariantCulture),
             CellType.Boolean => cell.BooleanCellValue.ToString(),
-            // A broken formula (#REF!, #DIV/0!…) reads as empty instead of failing the whole file.
-            CellType.Formula => cell.CachedFormulaResultType switch
-            {
-                CellType.Numeric => cell.NumericCellValue.ToString(CultureInfo.InvariantCulture),
-                CellType.String => cell.StringCellValue,
-                CellType.Boolean => cell.BooleanCellValue.ToString(),
-                _ => string.Empty
-            },
-            CellType.Error => string.Empty,
+            CellType.Formula => cell.CachedFormulaResultType == CellType.Numeric
+                ? cell.NumericCellValue.ToString(CultureInfo.InvariantCulture)
+                : cell.StringCellValue,
             _ => cell.ToString()
         };
     }
-
-    private static string FloorLabel(int level) => level switch
-    {
-        0 => "RDC",
-        1 => "1er étage",
-        _ => $"{level}e étage"
-    };
-
-    /// <summary>A header that is only an Excel day number (a pricing date such as 45544).</summary>
-    private static bool IsExcelDateHeader(string header) =>
-        double.TryParse(header, NumberStyles.Float, CultureInfo.InvariantCulture, out var day) && day is >= 40000 and <= 60000;
 
     private static bool IsBlank(IRow row) => row.Cells.All(c => string.IsNullOrWhiteSpace(CellText(c)));
     private static string? EmptyToNull(string value) => string.IsNullOrWhiteSpace(value) ? null : value;

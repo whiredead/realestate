@@ -67,7 +67,7 @@ public class ProjectsController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // 08/12 review: a project admin works only on their own project; creating a project is the global admin's.
+    [Authorize(Roles = RoleGroups.Admins)] // §6.3 Catalogue: "A périmètre" — création réservée aux admins.
     public async Task<IActionResult> CreateProject([FromBody] CreateProjectCommand command)
     {
         var result = await _mediator.Send(command);
@@ -350,7 +350,7 @@ public class ProjectsController : ControllerBase
     /// <param name="command">The command containing quartier details (name, description, images).</param>
     /// <returns>Returns a response containing the newly created quartier ID and a success message.</returns>
     [HttpPost("quartiers")]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // Shared reference data: platform admin only.
+    [Authorize(Roles = RoleGroups.Admins)]
     [ProducesResponseType(typeof(CreateQuartierResponse), 201)]
     [ProducesResponseType(400)]
     public async Task<IActionResult> CreateQuartier([FromBody] CreateQuartierCommand command)
@@ -405,7 +405,7 @@ public class ProjectsController : ControllerBase
     /// refused while projects still reference the quartier.
     /// </summary>
     [HttpPut("quartiers/{id:guid}")]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // Shared reference data: platform admin only.
+    [Authorize(Roles = RoleGroups.Admins)]
     [ProducesResponseType(typeof(Application.Quartiers.UpdateQuartier.QuartierResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -425,7 +425,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Adds a feature to a quartier.</summary>
     [HttpPost("quartiers/{quartierId:guid}/features")]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // Shared reference data: platform admin only.
+    [Authorize(Roles = RoleGroups.Admins)]
     public async Task<IActionResult> CreateQuartierFeature(Guid quartierId, [FromBody] Application.Quartiers.Features.CreateQuartierFeatureCommand command)
     {
         command.QuartierId = quartierId;
@@ -434,7 +434,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Edits a quartier feature (an empty image removes it).</summary>
     [HttpPut("quartier-features/{id:guid}")]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // Shared reference data: platform admin only.
+    [Authorize(Roles = RoleGroups.Admins)]
     public async Task<IActionResult> UpdateQuartierFeature(Guid id, [FromBody] Application.Quartiers.Features.UpdateQuartierFeatureCommand command)
     {
         command.Id = id;
@@ -443,7 +443,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Removes a quartier feature.</summary>
     [HttpDelete("quartier-features/{id:guid}")]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // Shared reference data: platform admin only.
+    [Authorize(Roles = RoleGroups.Admins)]
     public async Task<IActionResult> DeleteQuartierFeature(Guid id)
     {
         await _mediator.Send(new Application.Quartiers.Features.DeleteQuartierFeatureCommand { Id = id });
@@ -452,7 +452,7 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Deletes an unreferenced quartier (409 while a project is attached to it).</summary>
     [HttpDelete("quartiers/{id:guid}")]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // Shared reference data: platform admin only.
+    [Authorize(Roles = RoleGroups.Admins)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

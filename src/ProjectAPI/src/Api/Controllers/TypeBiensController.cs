@@ -31,7 +31,6 @@ public class TypeBiensController : ControllerBase
     /// <param name="command">The command containing the details for the new TypeBien.</param>
     /// <returns>The response containing the unique identifier of the created TypeBien.</returns>
     [HttpPost]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // Shared reference data: platform admin only.
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateTypeBien([FromBody] CreateTypeBienCommand command)
@@ -47,7 +46,6 @@ public class TypeBiensController : ControllerBase
     /// <param name="command">The TypeBien update details.</param>
     /// <returns>The updated TypeBien details.</returns>
     [HttpPut("{id}")]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // Shared reference data: platform admin only.
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -66,7 +64,6 @@ public class TypeBiensController : ControllerBase
     /// <param name="id">The ID of the TypeBien to delete.</param>
     /// <returns>The result of the delete operation.</returns>
     [HttpDelete("{id}")]
-    [Authorize(Roles = RoleGroups.GlobalOnly)] // Shared reference data: platform admin only.
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

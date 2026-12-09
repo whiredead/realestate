@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Security;
 using ProjectAPI.Domain.Immeubles.Entities;
 using ProjectAPI.Domain.Projects.Entities;
@@ -30,16 +30,14 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
 {
     private readonly ApplicationDbContext _context;
     private readonly ProjectScopeService _projectScope;
-    private readonly ICurrentUser _currentUser;
 
     /// <summary>A building at or above this sell-through is "nearing full sell-out" and worth surfacing for restocking/new-phase decisions.</summary>
     private const double NearSelloutThresholdPct = 90.0;
 
-    public GetAdminDashboardHandler(ApplicationDbContext context, ProjectScopeService projectScope, ICurrentUser currentUser)
+    public GetAdminDashboardHandler(ApplicationDbContext context, ProjectScopeService projectScope)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _projectScope = projectScope;
-        _currentUser = currentUser;
     }
 
     public async Task<AdminDashboardResponse> Handle(AdminDashboardQuery request, CancellationToken cancellationToken)
@@ -60,22 +58,6 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
             scopedProjectIds = scopedProjectIds is null || scopedProjectIds.Contains(request.ProjectId.Value)
                 ? new List<Guid> { request.ProjectId.Value }
                 : new List<Guid>();
-        }
-
-        // Archived projects are out of the business figures (stock, sales, progress),
-        // unless the caller filtered on that very project.
-        if (!request.ProjectId.HasValue)
-        {
-            var archivedIds = await _context.Projects.AsNoTracking()
-                .Where(p => p.IsArchived)
-                .Select(p => p.Id)
-                .ToListAsync(cancellationToken);
-            if (archivedIds.Count > 0)
-            {
-                scopedProjectIds = scopedProjectIds is null
-                    ? await _context.Projects.AsNoTracking().Where(p => !p.IsArchived).Select(p => p.Id).ToListAsync(cancellationToken)
-                    : scopedProjectIds.Where(id => !archivedIds.Contains(id)).ToList();
-            }
         }
 
         // Agents/units/sales resolve to a project via unit -> immeuble ->
@@ -308,13 +290,6 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
             });
         }
 
-        // 08/12 review: a sales agent sees their own performance, not their colleagues'.
-        // Admins keep the whole table.
-        if (!_currentUser.IsGlobalAdmin && !_currentUser.IsInRole(RoleCodes.ProjectAdmin))
-        {
-            agentPerformanceList = agentPerformanceList.Where(a => a.AgentId == _currentUser.UserId).ToList();
-        }
-
         response.AgentsPerformance = agentPerformanceList
             .OrderByDescending(a => a.SuccessfulSales)
             .ToList();
@@ -430,7 +405,7 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
 
         var milestones = await _context.Set<ProjectAPI.Domain.Construction.Entities.ConstructionMilestone>().AsNoTracking()
             .Where(m => ids.Contains(m.ProjectId))
-            .Select(m => new { m.ProjectId, m.WeightPercent, m.Status, m.IsValidated })
+            .Select(m => new { m.ProjectId, m.WeightPercent, m.Status })
             .ToListAsync(ct);
         var byProject = milestones.GroupBy(m => m.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
 
@@ -438,8 +413,7 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
         {
             if (!byProject.TryGetValue(p.Id, out var ms) || ms.Sum(m => m.WeightPercent) <= 0) return (double)p.OverAllProgress;
             var total = ms.Sum(m => m.WeightPercent);
-            // Finished AND validated, the rule of the project page and the client space.
-            var done = ms.Where(m => m.IsValidated && m.Status == ProjectAPI.Domain.Construction.Entities.MilestoneStatus.Completed).Sum(m => m.WeightPercent);
+            var done = ms.Where(m => m.Status == ProjectAPI.Domain.Construction.Entities.MilestoneStatus.Completed).Sum(m => m.WeightPercent);
             return (double)(done * 100m / total);
         }).ToList();
         response.ConstructionProgressPct = progress.Count == 0 ? 0 : Math.Round(progress.Average(), 1);
@@ -461,8 +435,7 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
 
     private IQueryable<Sale> SalesQuery(List<Guid>? scopedUnitIds, DateTime start, DateTime end)
     {
-        // Only sales completed at the notary, like the sales page and the project page.
-        var query = _context.Set<Sale>().Where(s => s.Status == SaleStatus.Confirmed && s.SaleDate >= start && s.SaleDate < end);
+        var query = _context.Set<Sale>().Where(s => s.SaleDate >= start && s.SaleDate < end);
         if (scopedUnitIds is not null)
         {
             query = query.Where(s => scopedUnitIds.Contains(s.UnitId));
@@ -565,7 +538,7 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
             from s in _context.Set<Sale>()
             join u in _context.Set<UnitEntity>() on s.UnitId equals u.Id
             join im in _context.Set<Immeuble>() on u.ProjectId equals im.Id
-            where projectIdSet.Contains(im.ProjectId) && s.Status == SaleStatus.Confirmed
+            where projectIdSet.Contains(im.ProjectId)
             select new { s.SaleDate, s.UnitId, ProjectId = im.ProjectId, ProjectName_ = im.Name };
 
         var sales = await salesQuery.ToListAsync(ct);

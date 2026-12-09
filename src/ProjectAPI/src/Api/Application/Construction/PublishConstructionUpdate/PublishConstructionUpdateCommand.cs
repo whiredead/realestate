@@ -1,4 +1,3 @@
-using ProjectAPI.Api.Application.Common.Construction;
 using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
@@ -98,10 +97,9 @@ public class PublishConstructionUpdateHandler
 
         _db.Add(update);
 
-        // The headline figure follows the validated milestones when the project has any
-        // (one rule everywhere); a typed percentage only stands in for projects without milestones.
+        // Progress declared on a published update also refreshes the project's
+        // headline figure, so the public/buyer views stay consistent.
         project.OverAllProgress = request.ProgressPercent;
-        await ConstructionProgress.RefreshAsync(_db, project.Id, ct);
 
         await _db.SaveChangesAsync(ct);
 

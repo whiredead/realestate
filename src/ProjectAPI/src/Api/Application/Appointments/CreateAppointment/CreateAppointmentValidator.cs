@@ -1,5 +1,4 @@
-﻿using ProjectAPI.Api.Application.Common.Validation;
-namespace ProjectAPI.Api.Application.Appointments.CreateAppointment;
+﻿namespace ProjectAPI.Api.Application.Appointments.CreateAppointment;
 public class CreateAppointmentValidator : AbstractValidator<CreateAppointmentCommand>
 {
     public CreateAppointmentValidator()
@@ -16,7 +15,9 @@ public class CreateAppointmentValidator : AbstractValidator<CreateAppointmentCom
             RuleFor(x => x.Email).NotEmpty().WithMessage("L'adresse e-mail est obligatoire.")
                 .EmailAddress().WithMessage("Adresse e-mail invalide.");
             RuleFor(x => x.PhoneNumber).NotEmpty().WithMessage("Le numéro de téléphone est obligatoire.")
-                .MoroccanPhoneNumber();
+                // Visitors may be abroad, so this is looser than the Moroccan-mobile rule of sign-up:
+                // digits with an optional +, spaces, dots, dashes and parentheses, 8-20 characters.
+                .Matches(@"^[0-9+ ().\-]{8,20}$").WithMessage("Numéro de téléphone invalide (ex. 0612345678).");
         });
     }
 }
