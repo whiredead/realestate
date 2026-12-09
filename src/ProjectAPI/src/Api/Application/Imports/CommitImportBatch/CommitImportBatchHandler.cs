@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
@@ -190,6 +190,14 @@ public class CommitImportBatchHandler : IRequestHandler<CommitImportBatchCommand
                 int? typeBienId = u.TypeBien is not null && projectTypeBiens.TryGetValue(u.TypeBien, out var matchedType)
                     ? matchedType.Id
                     : null;
+                // 08/12 review ("logements sans type"): the pricing workbook has no type
+                // column, only the bedroom count. Use the project's type with that bedroom
+                // count when exactly one matches; when none or several do, leave it empty.
+                if (typeBienId is null && u.NumberOfBedrooms is int bedrooms)
+                {
+                    var byBedrooms = projectTypeBienRows.Where(t => t.NbrChambre == bedrooms).Select(t => t.Id).Distinct().ToList();
+                    if (byBedrooms.Count == 1) typeBienId = byBedrooms[0];
+                }
 
                 var existingUnit = existingUnits.FirstOrDefault(x =>
                     x.ProjectId == immeuble.Id &&

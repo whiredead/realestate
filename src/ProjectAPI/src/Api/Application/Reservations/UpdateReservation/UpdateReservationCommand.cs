@@ -1,3 +1,4 @@
+using ProjectAPI.Api.Application.Common.Validation;
 using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
@@ -61,10 +62,12 @@ public class UpdateReservationValidator : AbstractValidator<UpdateReservationCom
         RuleFor(x => x.LastName).NotEmpty().MaximumLength(150).When(x => x.LastName is not null);
         RuleFor(x => x.Email).EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email));
         RuleFor(x => x.CIN).MaximumLength(50).When(x => x.CIN is not null);
-        RuleFor(x => x.PhoneNumber).MaximumLength(50).When(x => x.PhoneNumber is not null);
+        RuleFor(x => x.PhoneNumber).OptionalMoroccanPhoneNumber().When(x => x.PhoneNumber is not null);
 
-        RuleFor(x => x.TotalPropertyPrice).GreaterThan(0).When(x => x.TotalPropertyPrice.HasValue);
-        RuleFor(x => x.ReservationAmount).GreaterThanOrEqualTo(0).When(x => x.ReservationAmount.HasValue);
+        RuleFor(x => x.TotalPropertyPrice).GreaterThanOrEqualTo(ReservationAmountRules.MinPropertyPrice)
+            .WithMessage(ReservationAmountRules.PriceTooLow).When(x => x.TotalPropertyPrice.HasValue);
+        RuleFor(x => x.ReservationAmount).GreaterThanOrEqualTo(ReservationAmountRules.MinReservationAmount)
+            .WithMessage(ReservationAmountRules.AmountTooLow).When(x => x.ReservationAmount.HasValue);
         RuleFor(x => x.Discount).GreaterThanOrEqualTo(0).When(x => x.Discount.HasValue);
     }
 }
@@ -125,6 +128,10 @@ public class UpdateReservationHandler : IRequestHandler<UpdateReservationCommand
                 BusinessErrorCodes.ValidationFailed,
                 $"La remise ({reservation.Discount:N2}) dépasse le prix catalogue ({catalogPrice:N2}).");
         }
+
+        // When the amounts are touched, the result must stay plausible.
+        if (request.TotalPropertyPrice.HasValue || request.ReservationAmount.HasValue || request.Discount.HasValue)
+            ReservationAmountRules.Ensure(reservation.FinalPrice ?? 0, reservation.ReservationAmount);
 
         await _db.SaveChangesAsync(ct);
 

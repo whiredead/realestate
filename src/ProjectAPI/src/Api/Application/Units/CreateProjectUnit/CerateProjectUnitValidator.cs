@@ -32,9 +32,14 @@ public class CreateProjectUnitValidator : AbstractValidator<CreateProjectUnitCom
             .GreaterThan(0)
             .WithMessage("Apartment surface must be greater than 0.");
 
-        // Uncomment to validate the price if required
-        // RuleFor(command => command.Price)
-        //     .GreaterThan(0)
-        //     .WithMessage("Price must be greater than 0.");
+        // 08/12 review: no more units without a type or a price.
+        RuleFor(command => command.TypeBienId)
+            .NotNull()
+            .WithMessage("Choisissez le type de bien du logement.");
+
+        RuleFor(command => command)
+            .Must(c => c.LatestPrice > 0 || c.PriceSaleableValue > 0 || c.PriceSaleableValue1 > 0)
+            .WithName("LatestPrice")
+            .WithMessage("Indiquez le prix du logement.");
     }
 }

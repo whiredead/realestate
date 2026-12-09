@@ -33,6 +33,7 @@ public class GetMyReservationsHandler : IRequestHandler<GetMyReservationsQuery, 
                 Status = (int)r.Status,
                 TotalPropertyPrice = r.TotalPropertyPrice,
                 FinalPrice = r.FinalPrice,
+                ReservationAmount = r.ReservationAmount,
                 ReservationDate = r.ReservationDate,
                 ValidatedAt = r.ValidatedAt,
                 ContractStatus = (int)r.ContractStatus

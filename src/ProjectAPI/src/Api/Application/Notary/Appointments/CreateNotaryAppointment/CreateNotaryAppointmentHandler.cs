@@ -62,6 +62,7 @@ public class CreateNotaryAppointmentHandler : IRequestHandler<CreateNotaryAppoin
             ?? throw new NotFoundException($"Reservation with ID {request.ReservationId} not found.");
 
         await _eligibility.EnsureEligibleAsync(request.ReservationId, reservation.UnitId, ct);
+        Common.Validation.OfficeHours.EnsureNotarySlot(request.AppointmentDate);
 
         if (!string.IsNullOrEmpty(request.NotaireId))
         {
