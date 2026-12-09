@@ -22,7 +22,7 @@ public class RemoveProjectFeatureHandler
     {
         // §6.4 — request.ProjectId is caller-supplied; a PROJECT_ADMIN with
         // no membership on it must not delete another project's features.
-        await _projectScope.EnsureProjectAccessAsync(request.ProjectId, cancellationToken);
+        await _projectScope.EnsureProjectNotArchivedAsync(request.ProjectId, cancellationToken);
 
         // 1) load all the matching features
         var toDelete = (await _repository.Find(f =>

@@ -56,7 +56,7 @@ namespace ProjectAPI.Api.Application.Units.CreateProjectUnit
                 throw new NotFoundException("Building not found.");
             }
 
-            await _projectScope.EnsureProjectAccessAsync(building.ProjectId, cancellationToken);
+            await _projectScope.EnsureProjectWritableAsync(building.ProjectId, cancellationToken);
 
             var floorBelongsToBuilding = await _db.Set<Floor>()
                 .AnyAsync(f => f.Id == request.FloorId && f.ImmeubleId == request.ProjectId, cancellationToken);

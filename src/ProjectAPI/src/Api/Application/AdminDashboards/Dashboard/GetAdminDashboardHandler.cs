@@ -364,7 +364,7 @@ public class GetAdminDashboardHandler : IRequestHandler<AdminDashboardQuery, Adm
         var units = await unitsQuery.ToListAsync(ct);
         var unitIds = units.Select(unit => unit.Id).ToList();
         var saleValuesByUnit = await _context.Set<Sale>().AsNoTracking()
-            .Where(sale => unitIds.Contains(sale.UnitId))
+            .Where(sale => unitIds.Contains(sale.UnitId) && sale.Status == SaleStatus.Confirmed)
             .GroupBy(sale => sale.UnitId)
             .Select(group => new { UnitId = group.Key, Value = group.Sum(sale => sale.TotalPrice) })
             .ToDictionaryAsync(row => row.UnitId, row => row.Value, ct);

@@ -57,7 +57,7 @@ public class CommitImportBatchHandler : IRequestHandler<CommitImportBatchCommand
             throw BusinessRuleException.ImportSourceChanged();
         }
 
-        await _projectScope.EnsureProjectAccessAsync(batch.ProjectId.Value, ct);
+        await _projectScope.EnsureProjectWritableAsync(batch.ProjectId.Value, ct);
 
         if (batch.Status != ImportBatchStatus.ReadyToCommit)
         {

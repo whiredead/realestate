@@ -59,7 +59,7 @@ public class PublishConstructionUpdateHandler
             .FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct)
             ?? throw new NotFoundException($"Project {request.ProjectId} not found.");
 
-        await _projectScope.EnsureProjectAccessAsync(request.ProjectId, ct);
+        await _projectScope.EnsureProjectNotArchivedAsync(request.ProjectId, ct);
 
         if (request.ProgressPercent is < 0 or > 100)
         {

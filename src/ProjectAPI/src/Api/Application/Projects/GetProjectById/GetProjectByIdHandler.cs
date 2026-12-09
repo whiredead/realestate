@@ -56,7 +56,7 @@ public class GetProjectByIdHandler : IRequestHandler<GetProjectByIdQuery, Projec
         var unitIds = units.Select(u => u.Id).ToList();
         var recentCutoff = DateTime.UtcNow.AddDays(-90);
         var recentSales = await _db.Set<Sale>()
-            .Where(s => unitIds.Contains(s.UnitId) && s.SaleDate >= recentCutoff)
+            .Where(s => unitIds.Contains(s.UnitId) && s.Status == SaleStatus.Confirmed && s.SaleDate >= recentCutoff)
             .Join(_db.Set<UnitEntity>(), s => s.UnitId, u => u.Id, (s, u) => new { u.ProjectId })
             .ToListAsync(ct);
         var recentSalesByImmeuble = recentSales

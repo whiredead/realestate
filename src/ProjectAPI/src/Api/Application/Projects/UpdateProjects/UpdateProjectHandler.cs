@@ -38,7 +38,7 @@ public class UpdateProjectHandler : IRequestHandler<UpdateProjectCommand, Projec
         var project = await _projectRepository.GetByIDAsync(request.Id)
             ?? throw new NotFoundException($"Project with ID {request.Id} not found.");
 
-        await _projectScope.EnsureProjectAccessAsync(request.Id, cancellationToken);
+        await _projectScope.EnsureProjectNotArchivedAsync(request.Id, cancellationToken);
 
         // §7.2 — only what the client is ADDING is checked. An edit form resends
         // the images it was given, so validating the whole list would make a

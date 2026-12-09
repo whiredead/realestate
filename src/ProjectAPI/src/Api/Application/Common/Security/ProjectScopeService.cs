@@ -98,6 +98,40 @@ public class ProjectScopeService
     }
 
     /// <summary>
+    /// Perimeter check for a structural write (buildings, floors, units, imports),
+    /// then 409 PROJECT_READ_ONLY when the project is archived or finalised:
+    /// those projects are consultation only (08/12 review).
+    /// </summary>
+    public async Task EnsureProjectWritableAsync(Guid projectId, CancellationToken ct)
+    {
+        await EnsureProjectAccessAsync(projectId, ct);
+
+        var state = await _db.Projects.AsNoTracking()
+            .Where(p => p.Id == projectId)
+            .Select(p => new { p.IsArchived, p.StatusGlobal })
+            .FirstOrDefaultAsync(ct);
+        if (state is null) return;
+
+        if (state.IsArchived)
+            throw new Domain.Construction.Entities.ProjectReadOnlyException(projectId, archived: true);
+        if (Domain.Construction.Entities.ProjectStatusCodes.IsReadOnly(state.StatusGlobal))
+            throw new Domain.Construction.Entities.ProjectReadOnlyException(projectId);
+    }
+
+    /// <summary>
+    /// Perimeter check, then 409 PROJECT_READ_ONLY when the project is archived
+    /// (for writes still allowed on a finalised project: its page, features, milestones).
+    /// Archiving and restoring go through their own endpoint.
+    /// </summary>
+    public async Task EnsureProjectNotArchivedAsync(Guid projectId, CancellationToken ct)
+    {
+        await EnsureProjectAccessAsync(projectId, ct);
+
+        if (await _db.Projects.AsNoTracking().AnyAsync(p => p.Id == projectId && p.IsArchived, ct))
+            throw new Domain.Construction.Entities.ProjectReadOnlyException(projectId, archived: true);
+    }
+
+    /// <summary>
     /// Server-side only — never reaches the client. Fire-and-forget on the
     /// scope lookup so diagnostics can never be the thing that fails a request.
     /// </summary>

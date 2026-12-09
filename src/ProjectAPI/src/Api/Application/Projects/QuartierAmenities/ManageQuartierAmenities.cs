@@ -61,7 +61,7 @@ public class AddQuartierAmenityHandler : IRequestHandler<AddQuartierAmenityComma
         }
 
         // §6.4 — this writes to a project's public page.
-        await _projectScope.EnsureProjectAccessAsync(request.ProjectId, ct);
+        await _projectScope.EnsureProjectNotArchivedAsync(request.ProjectId, ct);
 
         var name = request.Name.Trim();
 
@@ -117,7 +117,7 @@ public class RemoveQuartierAmenityHandler : IRequestHandler<RemoveQuartierAmenit
             .FirstOrDefaultAsync(a => a.Id == request.Id, ct)
             ?? throw new NotFoundException($"Amenity {request.Id} not found.");
 
-        await _projectScope.EnsureProjectAccessAsync(amenity.ProjectId, ct);
+        await _projectScope.EnsureProjectNotArchivedAsync(amenity.ProjectId, ct);
 
         _db.Remove(amenity);
         await _db.SaveChangesAsync(ct);

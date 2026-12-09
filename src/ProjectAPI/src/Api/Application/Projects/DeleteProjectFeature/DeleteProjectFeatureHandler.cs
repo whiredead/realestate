@@ -20,7 +20,7 @@ public class DeleteProjectFeatureHandler : IRequestHandler<DeleteProjectFeatureC
         var feature = await _repository.GetByIDAsync(request.Id)
             ?? throw new NotFoundException($"Project feature {request.Id} not found.");
 
-        await _projectScope.EnsureProjectAccessAsync(feature.ProjectId, ct);
+        await _projectScope.EnsureProjectNotArchivedAsync(feature.ProjectId, ct);
 
         _repository.Delete(feature);
         await _repository.SaveAsync();

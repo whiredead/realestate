@@ -25,7 +25,7 @@ public class UpdateProjectFeatureHandler : IRequestHandler<UpdateProjectFeatureC
         // §6.4 — the feature's own ProjectId decides the perimeter, not
         // whatever a caller might pass: this command carries no ProjectId at
         // all, so there is nothing to trust but the stored row.
-        await _projectScope.EnsureProjectAccessAsync(feature.ProjectId, ct);
+        await _projectScope.EnsureProjectNotArchivedAsync(feature.ProjectId, ct);
 
         var failures = new List<ValidationFailure>();
         if (string.IsNullOrWhiteSpace(request.Name)) failures.Add(new ValidationFailure("Name", "Le nom est obligatoire."));

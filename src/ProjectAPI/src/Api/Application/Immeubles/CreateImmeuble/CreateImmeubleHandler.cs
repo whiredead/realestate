@@ -47,7 +47,7 @@ namespace ProjectAPI.Api.Application.Immeubles.CreateImmeuble
             // Check if the project exists
             var project = await _projectRepository.GetByIDAsync(request.ProjectId) ?? throw new Exception($"Project with ID {request.ProjectId} does not exist.");
 
-            await _projectScope.EnsureProjectAccessAsync(request.ProjectId, cancellationToken);
+            await _projectScope.EnsureProjectWritableAsync(request.ProjectId, cancellationToken);
 
             var immeuble = new Immeuble
             {

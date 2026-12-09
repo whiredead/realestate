@@ -26,7 +26,7 @@ public class AddImmeubleFeatureHandler : IRequestHandler<AddImmeubleFeatureComma
         var immeuble = await _immeubleRepository.GetByIDAsync(request.ImmeubleId)
             ?? throw new NotFoundException($"Immeuble with ID {request.ImmeubleId} not found.");
 
-        await _projectScope.EnsureProjectAccessAsync(immeuble.ProjectId, cancellationToken);
+        await _projectScope.EnsureProjectWritableAsync(immeuble.ProjectId, cancellationToken);
 
         var features = request.Features.Select(f => new ImmeubleFeature
         {

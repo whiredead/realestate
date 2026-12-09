@@ -29,7 +29,7 @@ public class DeleteFloorHandler : IRequestHandler<DeleteFloorCommand, MediatR.Un
             .FirstOrDefaultAsync(ct);
         if (buildingProjectId is not null)
         {
-            await _projectScope.EnsureProjectAccessAsync(buildingProjectId.Value, ct);
+            await _projectScope.EnsureProjectWritableAsync(buildingProjectId.Value, ct);
         }
 
         var unitCount = await _db.Set<UnitEntity>().CountAsync(u => u.FloorId == request.Id, ct);

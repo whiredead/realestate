@@ -42,7 +42,7 @@ namespace ProjectAPI.Api.Application.Immeubles.UpdateImmeuble
 
             // Immeuble.ProjectId is the real FK to Project (unlike Unit.ProjectId,
             // which is actually the FK to Immeuble) — no indirection needed here.
-            await _projectScope.EnsureProjectAccessAsync(immeuble.ProjectId, cancellationToken);
+            await _projectScope.EnsureProjectWritableAsync(immeuble.ProjectId, cancellationToken);
 
             // Track the original status
             var originalStatus = immeuble.Status;

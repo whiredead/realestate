@@ -41,7 +41,7 @@ public class UpdateMilestoneStatusHandler
             .FirstOrDefaultAsync(m => m.Id == request.MilestoneId, ct)
             ?? throw new NotFoundException($"Milestone {request.MilestoneId} not found.");
 
-        await _projectScope.EnsureProjectAccessAsync(milestone.ProjectId, ct);
+        await _projectScope.EnsureProjectNotArchivedAsync(milestone.ProjectId, ct);
 
         milestone.Status = request.Status;
 

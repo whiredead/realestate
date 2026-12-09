@@ -20,7 +20,7 @@ public class AddProjectFeatureHandler : IRequestHandler<AddProjectFeatureCommand
         // §6.4 — request.ProjectId is caller-supplied; a PROJECT_ADMIN with
         // no membership on it must not add features to another project's
         // catalogue entry.
-        await _projectScope.EnsureProjectAccessAsync(request.ProjectId, cancellationToken);
+        await _projectScope.EnsureProjectNotArchivedAsync(request.ProjectId, cancellationToken);
 
         var existing = await _repository.Find(f => f.ProjectId == request.ProjectId);
         var nextSequence = (existing.Any() ? existing.Max(f => f.SequenceNo) : 0) + 1;

@@ -28,7 +28,7 @@ public class CreateFloorHandler : IRequestHandler<CreateFloorCommand, CreateFloo
             throw new NotFoundException($"Building {request.ImmeubleId} not found.");
         }
 
-        await _projectScope.EnsureProjectAccessAsync(buildingProjectId.Value, ct);
+        await _projectScope.EnsureProjectWritableAsync(buildingProjectId.Value, ct);
 
         var existing = await _db.Set<Floor>()
             .Where(f => f.ImmeubleId == request.ImmeubleId)

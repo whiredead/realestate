@@ -49,7 +49,7 @@ public class AddMilestoneHandler : IRequestHandler<AddMilestoneCommand, AddMiles
             throw new NotFoundException($"Project {request.ProjectId} not found.");
         }
 
-        await _projectScope.EnsureProjectAccessAsync(request.ProjectId, ct);
+        await _projectScope.EnsureProjectNotArchivedAsync(request.ProjectId, ct);
 
         if (request.WeightPercent is < 0 or > 100)
         {

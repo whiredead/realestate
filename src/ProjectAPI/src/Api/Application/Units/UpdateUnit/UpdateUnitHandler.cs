@@ -49,7 +49,7 @@ public class UpdateUnitHandler : IRequestHandler<UpdateUnitCommand, UpdateUnitRe
         {
             throw new NotFoundException($"Building {unit.ProjectId} not found for unit {unit.Id}.");
         }
-        await _projectScope.EnsureProjectAccessAsync(realProjectId.Value, cancellationToken);
+        await _projectScope.EnsureProjectWritableAsync(realProjectId.Value, cancellationToken);
 
         if (request.FloorId.HasValue)
         {

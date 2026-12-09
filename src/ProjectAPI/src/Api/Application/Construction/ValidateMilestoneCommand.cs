@@ -15,7 +15,7 @@ public class ValidateMilestoneHandler : IRequestHandler<ValidateMilestoneCommand
     public async Task<ValidateMilestoneResponse> Handle(ValidateMilestoneCommand request, CancellationToken ct)
     {
         var milestone = await _db.Set<ConstructionMilestone>().FirstOrDefaultAsync(x => x.Id == request.MilestoneId, ct) ?? throw new KeyNotFoundException("Jalon introuvable.");
-        await _scope.EnsureProjectAccessAsync(milestone.ProjectId, ct);
+        await _scope.EnsureProjectNotArchivedAsync(milestone.ProjectId, ct);
         if (milestone.Status != MilestoneStatus.Completed) throw new InvalidOperationException("Le jalon doit être terminé avant validation.");
         milestone.IsValidated = true;
         await ConstructionProgress.RefreshAsync(_db, milestone.ProjectId, ct);

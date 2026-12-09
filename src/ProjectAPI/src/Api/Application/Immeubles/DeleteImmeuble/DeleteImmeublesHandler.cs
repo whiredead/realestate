@@ -56,13 +56,7 @@ public class DeleteImmeublesHandler : IRequestHandler<DeleteImmeublesCommand, De
             .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException($"Immeuble {request.Id} not found.");
 
-        await _projectScope.EnsureProjectAccessAsync(immeuble.ProjectId, ct);
-
-        var projectStatus = await _db.Projects.AsNoTracking().Where(p => p.Id == immeuble.ProjectId).Select(p => p.StatusGlobal).FirstOrDefaultAsync(ct);
-        if (ProjectStatusCodes.IsReadOnly(projectStatus))
-        {
-            throw new ProjectReadOnlyException(immeuble.ProjectId);
-        }
+        await _projectScope.EnsureProjectWritableAsync(immeuble.ProjectId, ct);
 
         var id = request.Id;
         var unitIds = _db.Set<Domain.Immeubles.Entities.Unit>().Where(u => u.ProjectId == id).Select(u => u.Id);
