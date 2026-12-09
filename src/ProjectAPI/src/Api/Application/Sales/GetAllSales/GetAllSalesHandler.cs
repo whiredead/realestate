@@ -42,6 +42,9 @@ public class GetAllSalesHandler : IRequestHandler<GetAllSalesQuery, AllSalesResp
             // are still reservations, and cancelled ones never happened. The project page and the
             // dashboard count the same set, so every page shows the same amounts.
             where s.Status == SaleStatus.Confirmed
+            // Archived projects are out of the figures (collections included, 08/12 review),
+            // as on the dashboard, unless the caller filtered on that very project.
+            where request.ProjectId != null || !p.IsArchived
             select new
             {
                 s.Id,
