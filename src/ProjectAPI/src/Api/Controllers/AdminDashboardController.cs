@@ -1,4 +1,5 @@
 ﻿using ProjectAPI.Api.Application.AdminDashboards.Dashboard;
+using ProjectAPI.Api.Application.AdminDashboards.Synthese;
 using ProjectAPI.Api.Application.Common.Security;
 using Microsoft.AspNetCore.Authorization;
 
@@ -28,6 +29,23 @@ namespace ProjectAPI.Api.Controllers
         {
             var response = await _mediator.Send(query);
             return Ok(response);
+        }
+
+        /// <summary>Stock and sales per project and building: the "Synthèse" of the pricing workbook.</summary>
+        [HttpGet("synthese")]
+        public async Task<IActionResult> GetSynthese([FromQuery] GetSyntheseQuery query, CancellationToken ct)
+        {
+            return Ok(await _mediator.Send(query, ct));
+        }
+
+        /// <summary>The same Synthèse as an Excel workbook.</summary>
+        [HttpGet("synthese/export")]
+        public async Task<IActionResult> ExportSynthese([FromQuery] Guid? projectId, CancellationToken ct)
+        {
+            var bytes = await _mediator.Send(new ExportSyntheseQuery { ProjectId = projectId }, ct);
+            return File(bytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"synthese-{DateTime.UtcNow:yyyy-MM-dd}.xlsx");
         }
     }
 }
