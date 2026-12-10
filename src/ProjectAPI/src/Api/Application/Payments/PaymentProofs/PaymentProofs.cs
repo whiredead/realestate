@@ -112,7 +112,7 @@ public class PaymentProofContent
 public class DownloadPaymentProofHandler : IRequestHandler<DownloadPaymentProofQuery, PaymentProofContent>
 {
     /// <summary>Internal roles that work the ledger. Technicians and notaries have no business reading receipts.</summary>
-    private static readonly string[] LedgerReaderRoles =
+    internal static readonly string[] LedgerReaderRoles =
     {
         RoleCodes.GlobalAdmin, RoleCodes.ProjectAdmin, RoleCodes.SalesAdmin, RoleCodes.SalesAgent
     };
@@ -158,7 +158,7 @@ public class DownloadPaymentProofHandler : IRequestHandler<DownloadPaymentProofQ
         return new PaymentProofContent
         {
             Content = content,
-            ContentType = proof.ContentType ?? contentType ?? "application/octet-stream",
+            ContentType = Common.Files.UploadedFileInspector.SafeServedType(proof.ContentType ?? contentType),
             FileName = proof.FileName,
         };
     }

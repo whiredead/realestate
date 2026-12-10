@@ -8,10 +8,12 @@ namespace ProjectAPI.Api.Application.Identity.Users.AdminChangePassword;
 public class AdminChangePasswordHandler : IRequestHandler<AdminChangePasswordCommand, Unit>
 {
     private readonly UserManager<User> _userManager;
+    private readonly ProjectAPI.Infrastructure.Context.ApplicationDbContext _db;
 
-    public AdminChangePasswordHandler(UserManager<User> userManager)
+    public AdminChangePasswordHandler(UserManager<User> userManager, ProjectAPI.Infrastructure.Context.ApplicationDbContext db)
     {
         _userManager = userManager;
+        _db = db;
     }
 
     public async Task<Unit> Handle(AdminChangePasswordCommand request, CancellationToken cancellationToken)
@@ -31,6 +33,9 @@ public class AdminChangePasswordHandler : IRequestHandler<AdminChangePasswordCom
                 .Select(e => new ValidationFailure(e.Code, e.Description));
             throw new Common.Exceptions.ValidationException(failures);
         }
+
+        // The old password no longer opens anything, and neither do sessions opened with it.
+        await Session.SessionRevocation.RevokeAllAsync(_db, user.Id, cancellationToken);
 
         return Unit.Value;
     }

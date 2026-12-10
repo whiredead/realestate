@@ -65,6 +65,10 @@ public class ContactResolver : IContactResolver
             if (byUser is not null) return byUser;
         }
 
+        // An account is tied to a person only once its e-mail is proven (AccountTrust):
+        // otherwise opening an account under someone's address would claim their file.
+        var linkableUserId = await AccountTrust.IsVerifiedAsync(_db, userId, ct) ? userId : null;
+
         if (emailNorm is not null)
         {
             var byEmail = await _db.CrmContacts
@@ -72,7 +76,7 @@ public class ContactResolver : IContactResolver
             if (byEmail is not null)
             {
                 // The person is already known; enrich rather than duplicate (§1.1).
-                if (byEmail.UserId is null && !string.IsNullOrWhiteSpace(userId)) byEmail.UserId = userId;
+                if (byEmail.UserId is null && linkableUserId is not null) byEmail.UserId = linkableUserId;
                 if (byEmail.PhoneNormalized is null && phoneNorm is not null)
                 {
                     byEmail.Phone = phone;
@@ -113,7 +117,7 @@ public class ContactResolver : IContactResolver
             EmailNormalized = emailNorm,
             Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim(),
             PhoneNormalized = phoneNorm,
-            UserId = string.IsNullOrWhiteSpace(userId) ? null : userId,
+            UserId = linkableUserId,
             LifecycleStatus = ContactLifecycleStatus.Prospect,
             CreatedAt = DateTime.UtcNow,
         };

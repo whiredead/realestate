@@ -36,6 +36,8 @@ namespace ProjectAPI.Api.Application.Reservations.CreateReservation
         private readonly Common.Crm.IAccountInvitationService _accountInvitations;
         private readonly ILogger<CreateReservationHandler> _logger;
 
+        private readonly Prospects.ProspectScope _prospectScope;
+
         public CreateReservationHandler(
             IReservationRepository reservationRepository,
             IUnitRepository unitRepository,
@@ -46,8 +48,10 @@ namespace ProjectAPI.Api.Application.Reservations.CreateReservation
             ProjectScopeService projectScope,
             Common.Reservations.ReservationDocumentChecklist documents,
             Common.Crm.IAccountInvitationService accountInvitations,
-            ILogger<CreateReservationHandler> logger)
+            ILogger<CreateReservationHandler> logger,
+            Prospects.ProspectScope prospectScope)
         {
+            _prospectScope = prospectScope;
             _accountInvitations = accountInvitations;
             _logger = logger;
             _reservationRepository = reservationRepository;
@@ -129,8 +133,12 @@ namespace ProjectAPI.Api.Application.Reservations.CreateReservation
                 // (or create) the one CrmContact they are, so the same human is
                 // recognisable across reservations instead of being duplicated
                 // inline on each one. An account is optional and stays optional.
+                // A prospect picked by id must be one the caller may see (ProspectScope) or an unassigned one,
+                // the same set GET /api/Reservations/prospects offers: not anyone's file by guessing its id.
+                var visibleContacts = request.ProspectContactId is null ? null : (await _prospectScope.ContactsAsync(cancellationToken)).Select(c => c.Id);
                 var contact = request.ProspectContactId is Guid prospectId
-                    ? await _db.CrmContacts.FirstOrDefaultAsync(c => c.Id == prospectId && c.ArchivedAt == null, cancellationToken)
+                    ? await _db.CrmContacts.FirstOrDefaultAsync(c => c.Id == prospectId && c.ArchivedAt == null
+                            && (c.OwnerSalesAgentId == null || visibleContacts!.Contains(c.Id)), cancellationToken)
                         ?? throw new NotFoundException($"Prospect {prospectId} not found.")
                     : await _contacts.ResolveAsync(
                         request.Name, request.LastName, request.Email, request.PhoneNumber,
@@ -138,7 +146,13 @@ namespace ProjectAPI.Api.Application.Reservations.CreateReservation
 
                 // A prospect who already has an account is linked to it, so approving the reservation upgrades that
                 // account; someone without one gets an activation link below.
-                var effectiveBuyerId = string.IsNullOrEmpty(request.BuyerId) ? contact.UserId : request.BuyerId;
+                // An account chosen by id counts only when its e-mail is proven (AccountTrust): an unverified
+                // account under the buyer's address may not be theirs, and is reached by the activation link instead.
+                var effectiveBuyerId = contact.UserId;
+                if (effectiveBuyerId is null && await Common.Crm.AccountTrust.IsVerifiedAsync(_db, request.BuyerId, cancellationToken))
+                {
+                    effectiveBuyerId = request.BuyerId;
+                }
 
                 // §5.3 — final_price = catalog_price - discount, frozen at submit
                 // and never recomputed even if the unit's catalogue price moves
@@ -296,7 +310,7 @@ namespace ProjectAPI.Api.Application.Reservations.CreateReservation
                         if (buyerContact is not null
                             && !string.IsNullOrWhiteSpace(buyerContact.Email)
                             && buyerContact.UserId is null
-                            && await _userManager.FindByEmailAsync(buyerContact.Email) is null)
+                            && !await Common.Crm.AccountTrust.BlocksActivationAsync(_db, buyerContact.Email, cancellationToken))
                         {
                             var invitation = await _accountInvitations.IssueAsync(primaryContactId, cancellationToken);
                             activationToken = invitation?.Token;

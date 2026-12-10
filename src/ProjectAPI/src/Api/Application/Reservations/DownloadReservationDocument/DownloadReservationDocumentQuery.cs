@@ -98,7 +98,7 @@ public class DownloadReservationDocumentHandler
         return new ReservationDocumentContent
         {
             Content = content,
-            ContentType = document.ContentType ?? contentType ?? "application/octet-stream",
+            ContentType = Common.Files.UploadedFileInspector.SafeServedType(document.ContentType ?? contentType),
             FileName = document.FileName
         };
     }

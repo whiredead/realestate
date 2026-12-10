@@ -212,6 +212,6 @@ public class DownloadFinalVisitDocumentHandler : IRequestHandler<DownloadFinalVi
         var (content, contentType, exists) = await _blobStorage.ForContainer(FinalVisitDocumentStorage.ContainerName).DownloadAsync(doc.BlobName, ct);
         if (!exists || content is null) throw new NotFoundException("Le fichier n'est plus disponible.");
 
-        return new FinalVisitDocumentContent { Content = content, ContentType = doc.ContentType ?? contentType ?? "application/octet-stream", FileName = doc.FileName };
+        return new FinalVisitDocumentContent { Content = content, ContentType = Common.Files.UploadedFileInspector.SafeServedType(doc.ContentType ?? contentType), FileName = doc.FileName };
     }
 }

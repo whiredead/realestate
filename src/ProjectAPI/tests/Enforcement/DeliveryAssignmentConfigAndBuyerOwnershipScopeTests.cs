@@ -214,7 +214,7 @@ public class DeliveryAssignmentConfigAndBuyerOwnershipScopeTests
         var buyer = new FakeCurrentUser { UserId = "buyer-intruder-1", Roles = new[] { RoleCodes.Buyer } };
         var db = _fixture.CreateContext();
         var handler = new ProjectAPI.Api.Application.Sales.GetSalesByUser.GetSalesByUserHandler(
-            new SaleRepository(db), new PurchaseRepository(db), buyer);
+            new SaleRepository(db), new PurchaseRepository(db), buyer, new ProjectScopeService(db, buyer), db);
 
         var act = async () => await handler.Handle(
             new GetSalesByUserQuery { UserId = "buyer-victim-1" },
@@ -231,7 +231,7 @@ public class DeliveryAssignmentConfigAndBuyerOwnershipScopeTests
         var buyer = new FakeCurrentUser { UserId = "buyer-self-1", Roles = new[] { RoleCodes.Buyer } };
         var db = _fixture.CreateContext();
         var handler = new ProjectAPI.Api.Application.Sales.GetSalesByUser.GetSalesByUserHandler(
-            new SaleRepository(db), new PurchaseRepository(db), buyer);
+            new SaleRepository(db), new PurchaseRepository(db), buyer, new ProjectScopeService(db, buyer), db);
 
         var result = await handler.Handle(new GetSalesByUserQuery { UserId = "buyer-self-1" }, CancellationToken.None);
 
@@ -239,13 +239,13 @@ public class DeliveryAssignmentConfigAndBuyerOwnershipScopeTests
     }
 
     [Fact]
-    public async Task GetSalesByUser_InternalRole_CanReadAnyBuyersSales()
+    public async Task GetSalesByUser_InternalRole_IsNotRefused_ResultsKeptToItsProjects()
     {
         RequireDatabase();
         var agent = new FakeCurrentUser { UserId = "sales-agent-1", Roles = new[] { RoleCodes.SalesAgent } };
         var db = _fixture.CreateContext();
         var handler = new ProjectAPI.Api.Application.Sales.GetSalesByUser.GetSalesByUserHandler(
-            new SaleRepository(db), new PurchaseRepository(db), agent);
+            new SaleRepository(db), new PurchaseRepository(db), agent, new ProjectScopeService(db, agent), db);
 
         var result = await handler.Handle(new GetSalesByUserQuery { UserId = "any-buyer-id" }, CancellationToken.None);
 
@@ -259,7 +259,7 @@ public class DeliveryAssignmentConfigAndBuyerOwnershipScopeTests
         var buyer = new FakeCurrentUser { UserId = "buyer-intruder-2", Roles = new[] { RoleCodes.Buyer } };
         var db = _fixture.CreateContext();
         var handler = new GetUserPurchasesHandler(
-            new PurchaseRepository(db), new ReservationRepository(db), new SaleRepository(db), buyer);
+            new PurchaseRepository(db), new ReservationRepository(db), new SaleRepository(db), buyer, new ProjectScopeService(db, buyer), db);
 
         var act = async () => await handler.Handle(
             new GetUserPurchasesQuery { UserId = "buyer-victim-2" },
@@ -276,7 +276,7 @@ public class DeliveryAssignmentConfigAndBuyerOwnershipScopeTests
         var buyer = new FakeCurrentUser { UserId = "buyer-self-2", Roles = new[] { RoleCodes.Buyer } };
         var db = _fixture.CreateContext();
         var handler = new GetUserPurchasesHandler(
-            new PurchaseRepository(db), new ReservationRepository(db), new SaleRepository(db), buyer);
+            new PurchaseRepository(db), new ReservationRepository(db), new SaleRepository(db), buyer, new ProjectScopeService(db, buyer), db);
 
         var result = await handler.Handle(new GetUserPurchasesQuery { UserId = "buyer-self-2" }, CancellationToken.None);
 

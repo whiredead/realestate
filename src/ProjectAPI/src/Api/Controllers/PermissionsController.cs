@@ -7,8 +7,10 @@ namespace ProjectAPI.Api.Controllers;
 /// <summary>
 /// Endpoint permission catalogue and its role/user overrides. Action names are part of the
 /// catalogue keys ("permissions.setuser.put"…): renaming one orphans the rules stored for it.
+/// Global settings (§6.3 "Paramétrage global"): GLOBAL_ADMIN only. Open to PROJECT_ADMIN, any
+/// project admin could lift the limits set on them and rewrite the rules of every project.
 /// </summary>
-[ApiController, Route("api/permissions"), Authorize(Roles = RoleGroups.Admins)]
+[ApiController, Route("api/permissions"), Authorize(Roles = RoleGroups.GlobalOnly)]
 public sealed class PermissionsController : ControllerBase
 {
     private readonly IMediator _mediator;

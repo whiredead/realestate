@@ -19,8 +19,9 @@ namespace ProjectAPI.Api.Application.Internal.ProvisionInternalUser;
 /// account with this email already exists — e.g. a PROSPECT/BUYER accepting
 /// an internal-role invitation, or someone who already holds another
 /// internal role — this ADDS the requested role rather than creating a
-/// second account, and never touches the existing password. Only the
-/// create-new-account branch uses request.Password.
+/// second account, and keeps its password. Exception: a self-registered
+/// account whose e-mail was never proven is taken over by the invitation
+/// holder (their password, sessions ended), see AccountTrust.
 /// </summary>
 public class ProvisionInternalUserHandler : IRequestHandler<ProvisionInternalUserCommand, ProvisionInternalUserResponse>
 {
@@ -41,6 +42,7 @@ public class ProvisionInternalUserHandler : IRequestHandler<ProvisionInternalUse
         var wasExistingAccount = existingUser != null;
 
         var user = existingUser;
+        var tookOver = false;
         if (user == null)
         {
             // TPH: the CLR type chosen HERE is the stored discriminator (see
@@ -64,6 +66,8 @@ public class ProvisionInternalUserHandler : IRequestHandler<ProvisionInternalUse
             user.LastNameAr = string.Empty;
             user.PhoneNumber = request.PhoneNumber;
 
+            // The invitation token was handed to the person behind this address: it proves it.
+            user.EmailConfirmed = true;
             var creation = await _userManager.CreateAsync(user, request.Password);
             if (!creation.Succeeded)
             {
@@ -71,6 +75,26 @@ public class ProvisionInternalUserHandler : IRequestHandler<ProvisionInternalUse
                     .Select(e => new ValidationFailure(e.Code, e.Description));
                 throw new Common.Exceptions.ValidationException(failures);
             }
+        }
+
+        else if (!user.EmailConfirmed
+            && !RoleCodes.Normalize(await _userManager.GetRolesAsync(user)).Any(r => RoleCodes.Internal.Contains(r)))
+        {
+            // A self-registered account that never proved this address: anyone could have opened it
+            // under someone else's e-mail. The invitation holder is the proven owner, so they take it
+            // over: their password replaces the old one, and the caller ends the sessions opened before.
+            await _userManager.RemovePasswordAsync(user);
+            var setPassword = await _userManager.AddPasswordAsync(user, request.Password);
+            if (!setPassword.Succeeded)
+            {
+                var failures = setPassword.Errors
+                    .Select(e => new ValidationFailure(e.Code, e.Description));
+                throw new Common.Exceptions.ValidationException(failures);
+            }
+            user.EmailConfirmed = true;
+            await _userManager.UpdateAsync(user);
+            await _userManager.UpdateSecurityStampAsync(user);
+            tookOver = true;
         }
 
         if (!await _roleManager.RoleExistsAsync(roleCode))
@@ -99,6 +123,7 @@ public class ProvisionInternalUserHandler : IRequestHandler<ProvisionInternalUse
             UserId = user.Id,
             Email = user.Email!,
             WasExistingAccount = wasExistingAccount,
+            TookOverUnverifiedAccount = tookOver,
             RolesAfter = rolesAfter
         };
     }

@@ -85,17 +85,27 @@ public class GetPaymentScheduleHandler : IRequestHandler<GetPaymentScheduleQuery
 {
     private readonly ApplicationDbContext _db;
     private readonly ProjectScopeService _projectScope;
+    private readonly ICurrentUser _currentUser;
 
-    public GetPaymentScheduleHandler(ApplicationDbContext db, ProjectScopeService projectScope)
+    public GetPaymentScheduleHandler(ApplicationDbContext db, ProjectScopeService projectScope, ICurrentUser currentUser)
     {
         _db = db;
         _projectScope = projectScope;
+        _currentUser = currentUser;
     }
 
     public async Task<PaymentScheduleResponse> Handle(GetPaymentScheduleQuery request, CancellationToken ct)
     {
         // §6.4 — the buyer reads their own schedule (L propre); internal roles
         // are scoped to their assigned projects.
+        // Among staff, only those who work the ledger read it, as for the receipts themselves:
+        // technicians and notaries have no business reading a buyer's payments.
+        var isInternal = _currentUser.Roles.Any(r => ProjectAPI.Domain.Users.Entities.RoleCodes.Internal.Contains(r, StringComparer.Ordinal));
+        if (isInternal && !_currentUser.Roles.Any(r => PaymentProofs.DownloadPaymentProofHandler.LedgerReaderRoles.Contains(r, StringComparer.Ordinal)))
+        {
+            throw BusinessRuleException.BuyerScopeDenied();
+        }
+
         await _projectScope.EnsureReservationAccessAsync(request.ReservationId, ct);
         await _projectScope.EnsureBuyerOwnsReservationAsync(request.ReservationId, ct);
 

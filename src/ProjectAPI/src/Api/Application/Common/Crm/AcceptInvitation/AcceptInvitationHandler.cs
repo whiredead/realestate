@@ -77,6 +77,12 @@ public class AcceptInvitationHandler : IRequestHandler<AcceptInvitationCommand, 
             RoleCode = hasApprovedReservation ? RoleCodes.Buyer : RoleCodes.Prospect
         }, ct);
 
+        // Whoever held the account before the invitation holder took it over loses every session.
+        if (provisioned.TookOverUnverifiedAccount)
+        {
+            await Identity.Session.SessionRevocation.RevokeAllAsync(_db, provisioned.UserId, ct);
+        }
+
         // §1.1 — one account maps to at most one contact (filtered unique
         // index). Provisioning is idempotent (an existing account for this
         // email gains the role rather than erroring), so a contact already

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using ProjectAPI.Api.Application.Appointments.CreateAppointment;
 using ProjectAPI.Api.Application.Appointments.GetAppointmentAssignmentHistory;
 using ProjectAPI.Api.Application.Appointments.GetAppointmentById;
@@ -34,28 +34,18 @@ public class AppointmentsController : ControllerBase
     [AllowAnonymous] // §6.3 RDV commercial: "C" pour le visiteur — demande publique conservée.
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> CreateAppointment([FromBody] CreateAppointmentCommand command)
+    public async Task<IActionResult> CreateAppointment([FromBody] CreateAppointmentCommand command, [FromServices] ICurrentUser currentUser)
     {
-        var userId = User.FindFirst("UserId")?.Value;
-        var rolesClaim = User.FindFirst("Roles")?.Value;
-        var roles = rolesClaim?.Split(',').Select(r => r.Trim());
-
-        if (roles != null && roles.Contains("Agent"))
+        // Who the booking is for comes from the session, never from the body: an anonymous
+        // caller naming another account's id would get that person's CRM file tied to it.
+        // Staff keep the fields they send; visitors and buyers book for themselves, and the
+        // handler picks the agent (existing owner, else the project's rule).
+        var isStaff = currentUser.Roles.Any(r => RoleCodes.Internal.Contains(RoleCodes.Normalize(r)));
+        if (!isStaff)
         {
-            // If the user is an agent, use the UserId from claims as the AgentId
-            command.AgentId = Guid.Parse(userId);
-
+            command.UserId = currentUser.IsAuthenticated ? currentUser.UserId : null;
+            command.AgentId = null;
         }
-        else if (roles != null && (roles.Contains("Acheteur") || roles.Contains("Visiteur") || roles.Contains("Other")))
-        {
-            // If the user is an authenticated visitor or buyer
-            command.UserId = userId;
-        }
-        // Anonymous callers no longer need to supply AgentId themselves —
-        // CreateAppointmentHandler now auto-assigns an eligible agent
-        // (existing owner, else the project's configured rule) when none is
-        // given. Previously this rejected every anonymous booking with a 400
-        // unless the visitor somehow already knew an agent's id to send.
 
         var response = await _mediator.Send(command);
         return Ok(response);

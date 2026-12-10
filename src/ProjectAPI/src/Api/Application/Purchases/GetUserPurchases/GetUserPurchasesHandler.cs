@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
 using ProjectAPI.Domain.Purchases.Interfaces;
@@ -21,13 +21,19 @@ namespace ProjectAPI.Api.Application.Purchases.GetUserPurchases
         private readonly IReservationRepository _reservationRepository;
         private readonly ISaleRepository _saleRepository;
         private readonly ICurrentUser _currentUser;
+        private readonly ProjectScopeService _projectScope;
+        private readonly ProjectAPI.Infrastructure.Context.ApplicationDbContext _db;
 
         public GetUserPurchasesHandler(
             IPurchaseRepository purchaseRepository,
             IReservationRepository reservationRepository,
             ISaleRepository saleRepository,
-            ICurrentUser currentUser)
+            ICurrentUser currentUser,
+            ProjectScopeService projectScope,
+            ProjectAPI.Infrastructure.Context.ApplicationDbContext db)
         {
+            _projectScope = projectScope;
+            _db = db;
             _purchaseRepository = purchaseRepository;
             _reservationRepository = reservationRepository;
             _saleRepository = saleRepository;
@@ -42,7 +48,13 @@ namespace ProjectAPI.Api.Application.Purchases.GetUserPurchases
                 throw BusinessRuleException.BuyerScopeDenied();
             }
 
-            var purchases = await _purchaseRepository.Find(p => p.UserId == request.UserId);
+            IEnumerable<Domain.Purchases.Entities.Purchase> purchases = await _purchaseRepository.Find(p => p.UserId == request.UserId);
+
+            // §6.4 — staff see this buyer's purchases on their own projects only (a global admin sees all).
+            if (isInternal && await _projectScope.GetScopedProjectIdsAsync(cancellationToken) is { } scope)
+            {
+                purchases = await PurchaseScope.KeepInScopeAsync(_db, scope, purchases, cancellationToken);
+            }
             var totalCount = purchases.Count();
 
             var pagedPurchases = purchases

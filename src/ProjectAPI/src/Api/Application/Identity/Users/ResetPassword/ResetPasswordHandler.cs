@@ -1,4 +1,4 @@
-﻿using ProjectAPI.Api.Application.Common.Exceptions;
+using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Domain.Identity.Entities;
 using ProjectAPI.Domain.Users.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -17,10 +17,12 @@ namespace ProjectAPI.Api.Application.Identity.Users.ResetPassword;
 public class ResetPasswordHandler : IRequestHandler<ResetPasswordCommand, Unit>
 {
     private readonly UserManager<User> _userManager;
+    private readonly ProjectAPI.Infrastructure.Context.ApplicationDbContext _db;
 
-    public ResetPasswordHandler(UserManager<User> userManager)
+    public ResetPasswordHandler(UserManager<User> userManager, ProjectAPI.Infrastructure.Context.ApplicationDbContext db)
     {
         _userManager = userManager;
+        _db = db;
     }
 
     public async Task<Unit> Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
@@ -35,6 +37,15 @@ public class ResetPasswordHandler : IRequestHandler<ResetPasswordCommand, Unit>
                 .Select(e => new ValidationFailure(e.Code, e.Description));
             throw new Common.Exceptions.ValidationException(failures);
         }
+
+        // The code was e-mailed to the account's address: whoever used it controls that mailbox.
+        if (!user.EmailConfirmed)
+        {
+            user.EmailConfirmed = true;
+            await _userManager.UpdateAsync(user);
+        }
+        // A reset is how a stolen session is cut off: every open session ends.
+        await Session.SessionRevocation.RevokeAllAsync(_db, user.Id, cancellationToken);
 
         return Unit.Value;
     }

@@ -1,4 +1,4 @@
-﻿using ProjectAPI.Api.Application.Common.Models;
+using ProjectAPI.Api.Application.Common.Models;
 using ProjectAPI.Api.Application.EspacesTempsReel.CreateEspaceTempsReel;
 using ProjectAPI.Api.Application.EspacesTempsReel.GetEspaceTempsReelById;
 using ProjectAPI.Api.Application.Projects.AddProjectFratures;
@@ -548,6 +548,9 @@ public class ProjectsController : ControllerBase
     /// <param name="pageSize">The page size (default is 10).</param>
     /// <returns>A paginated response containing purchase details and totals.</returns>
     [HttpGet("user/{userId}")]
+    // Same data as /api/sales/user/{userId}: a buyer's purchases and payments. Technicians and
+    // notaries have no business there (RoleGroups.SaleReaders); staff are kept to their projects.
+    [Authorize(Roles = RoleGroups.SaleReaders)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetUserPurchases(string userId, int pageNumber = 1, int pageSize = 10)
     {

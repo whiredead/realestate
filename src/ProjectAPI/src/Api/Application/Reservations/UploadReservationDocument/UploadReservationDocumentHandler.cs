@@ -54,8 +54,11 @@ public class UploadReservationDocumentHandler : IRequestHandler<UploadReservatio
                 "Le contrat se dépose depuis l'étape « Contrat » de la réservation, pas comme pièce libre.");
         }
 
-        var blobName = $"{request.ReservationId}/{Guid.NewGuid()}_{Path.GetFileName(request.File.FileName)}";
-        var contentType = request.File.ContentType ?? "application/octet-stream";
+        // The type comes from the file's own bytes, never from what the browser declared:
+        // a file stored as text/html would run as a page on the app's origin when opened.
+        var inspected = await Common.Files.UploadedFileInspector.InspectAsync(request.File, nameof(request.File), cancellationToken);
+        var blobName = $"{request.ReservationId}/{Guid.NewGuid()}_{inspected.FileName}";
+        var contentType = inspected.ContentType;
 
         using var stream = request.File.OpenReadStream();
         var url = await _blobStorageService.ForContainer(ContainerName)
@@ -65,10 +68,10 @@ public class UploadReservationDocumentHandler : IRequestHandler<UploadReservatio
         {
             Id = Guid.NewGuid(),
             ReservationId = request.ReservationId,
-            FileName = Path.GetFileName(request.File.FileName),
+            FileName = inspected.FileName,
             Url = url,
             ContentType = contentType,
-            SizeBytes = request.File.Length,
+            SizeBytes = inspected.SizeBytes,
             DocumentType = request.DocumentType,
             UploadedAt = DateTime.UtcNow,
             UploadedBy = _currentUser.UserId,

@@ -1,4 +1,4 @@
-﻿using ProjectAPI.Api.Application.Common.Exceptions;
+using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
 using ProjectAPI.Domain.Purchases.Interfaces;
 using ProjectAPI.Domain.Sales.Interfaces;
@@ -19,8 +19,14 @@ public class GetSalesByUserHandler : IRequestHandler<GetSalesByUserQuery, UserSa
     private readonly IPurchaseRepository _purchaseRepo;
     private readonly ICurrentUser _currentUser;
 
-    public GetSalesByUserHandler(ISaleRepository saleRepo, IPurchaseRepository purchaseRepo, ICurrentUser currentUser)
+    private readonly ProjectScopeService _projectScope;
+    private readonly ProjectAPI.Infrastructure.Context.ApplicationDbContext _db;
+
+    public GetSalesByUserHandler(ISaleRepository saleRepo, IPurchaseRepository purchaseRepo, ICurrentUser currentUser,
+        ProjectScopeService projectScope, ProjectAPI.Infrastructure.Context.ApplicationDbContext db)
     {
+        _projectScope = projectScope;
+        _db = db;
         _saleRepo = saleRepo;
         _purchaseRepo = purchaseRepo;
         _currentUser = currentUser;
@@ -35,6 +41,13 @@ public class GetSalesByUserHandler : IRequestHandler<GetSalesByUserQuery, UserSa
         }
 
         var sales = await _saleRepo.GetByBuyerAsync(r.UserId);
+
+        // §6.4 — staff see this buyer's sales on their own projects only (a global admin sees all).
+        if (isInternal && await _projectScope.GetScopedProjectIdsAsync(ct) is { } scope)
+        {
+            var allowed = (await Purchases.PurchaseScope.SalesInScopeAsync(_db, scope, sales.Select(s => s.Id).ToList(), ct)).ToHashSet();
+            sales = sales.Where(s => allowed.Contains(s.Id)).ToList();
+        }
 
         // Fetch purchases for these sales
         var saleIds = sales.Select(s => s.Id).ToList();

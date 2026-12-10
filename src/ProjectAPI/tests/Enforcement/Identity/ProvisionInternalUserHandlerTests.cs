@@ -62,7 +62,7 @@ public class ProvisionInternalUserHandlerTests
     }
 
     [Fact]
-    public async Task Handle_ExistingAccountWithoutTheRole_AddsRoleAndDoesNotCreateOrTouchPassword()
+    public async Task Handle_ExistingVerifiedAccountWithoutTheRole_AddsRoleAndDoesNotCreateOrTouchPassword()
     {
         var existingUser = new User
         {
@@ -70,7 +70,9 @@ public class ProvisionInternalUserHandlerTests
             UserName = "prospect@test.local",
             Email = "prospect@test.local",
             FirstName = "Prospect",
-            LastName = "User"
+            LastName = "User",
+            // Verified (it went through an activation link or a reset code before): its password stays.
+            EmailConfirmed = true
         };
 
         var store = new Mock<IUserStore<User>>();
@@ -118,5 +120,41 @@ public class ProvisionInternalUserHandlerTests
         response.RolesAfter.Should().Contain("SALES_AGENT");
         userManager.Verify(m => m.AddToRoleAsync(It.IsAny<User>(), It.IsAny<string>()), Times.Never,
             "the account already holds the role — re-adding it would be a redundant write, not idempotent no-op behavior");
+    }
+
+    [Fact]
+    public async Task Handle_ExistingUnverifiedSelfRegisteredAccount_IsTakenOverByTheInvitationHolder()
+    {
+        // Anyone can sign up under someone else's address: the invitation holder is the proven owner.
+        var squatted = new User
+        {
+            Id = "squatted-1",
+            UserName = "attacker-picked-name",
+            Email = "victim@test.local",
+            FirstName = "Someone",
+            LastName = "Else",
+            EmailConfirmed = false
+        };
+
+        var store = new Mock<IUserStore<User>>();
+        var userManager = new Mock<UserManager<User>>(store.Object, null!, null!, null!, null!, null!, null!, null!, null!);
+
+        userManager.Setup(m => m.FindByEmailAsync("victim@test.local")).ReturnsAsync(squatted);
+        userManager.Setup(m => m.GetRolesAsync(squatted)).ReturnsAsync(new List<string> { "PROSPECT" });
+        userManager.Setup(m => m.RemovePasswordAsync(squatted)).ReturnsAsync(IdentityResult.Success);
+        userManager.Setup(m => m.AddPasswordAsync(squatted, "P@ssw0rd!")).ReturnsAsync(IdentityResult.Success);
+        userManager.Setup(m => m.UpdateAsync(squatted)).ReturnsAsync(IdentityResult.Success);
+        userManager.Setup(m => m.UpdateSecurityStampAsync(squatted)).ReturnsAsync(IdentityResult.Success);
+        userManager.Setup(m => m.AddToRoleAsync(squatted, "BUYER")).ReturnsAsync(IdentityResult.Success);
+
+        var handler = new ProvisionInternalUserHandler(userManager.Object, CreateRoleManagerMock().Object);
+
+        var response = await handler.Handle(BuildCommand("victim@test.local", "BUYER"), CancellationToken.None);
+
+        response.TookOverUnverifiedAccount.Should().BeTrue();
+        squatted.EmailConfirmed.Should().BeTrue("the invitation proved the address");
+        userManager.Verify(m => m.AddPasswordAsync(squatted, "P@ssw0rd!"), Times.Once,
+            "the invitation holder's password replaces the one set by whoever opened the account");
+        userManager.Verify(m => m.UpdateSecurityStampAsync(squatted), Times.Once);
     }
 }

@@ -66,6 +66,20 @@ public static class UploadedFileInspector
 
     private static readonly HashSet<string> AvifBrands = new(StringComparer.Ordinal) { "avif", "avis" };
 
+    /// <summary>
+    /// The type to serve a stored file with: one of the inert types this inspector
+    /// produces, else application/octet-stream. Rows stored before inspection could
+    /// carry whatever the browser declared (text/html, image/svg+xml), which a
+    /// browser would run as a page on the app's origin.
+    /// </summary>
+    public static string SafeServedType(string? storedType)
+    {
+        var type = storedType?.Split(';')[0].Trim();
+        return !string.IsNullOrEmpty(type) && Extensions.Values.Any(f => string.Equals(f.ContentType, type, StringComparison.OrdinalIgnoreCase))
+            ? type
+            : "application/octet-stream";
+    }
+
     public static async Task<InspectedFile> InspectAsync(
         IFormFile? file, string fieldName, CancellationToken ct, long maxSizeBytes = DefaultMaxSizeBytes)
     {

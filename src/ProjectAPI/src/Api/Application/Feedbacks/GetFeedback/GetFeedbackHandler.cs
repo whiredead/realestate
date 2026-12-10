@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using ProjectAPI.Api.Application.Common.Models;
 using ProjectAPI.Domain.FeedBacks.Entities;
 using ProjectAPI.Domain.FeedBacks.Interfaces;
@@ -22,8 +22,11 @@ public class GetFeedbackHandler : IRequestHandler<GetFeedbackQuery, PaginatedRes
     /// </summary>
     /// <param name="feedbackRepository">The repository used to retrieve feedback data.</param>
     /// <param name="db">Used to resolve the AgentId filter against ProjectMembership — see remarks on Handle.</param>
-    public GetFeedbackHandler(IFeedbackRepository feedbackRepository, ApplicationDbContext db)
+    private readonly Common.Security.ProjectScopeService _projectScope;
+
+    public GetFeedbackHandler(IFeedbackRepository feedbackRepository, ApplicationDbContext db, Common.Security.ProjectScopeService projectScope)
     {
+        _projectScope = projectScope;
         _feedbackRepository = feedbackRepository;
         _db = db;
     }
@@ -62,8 +65,12 @@ public class GetFeedbackHandler : IRequestHandler<GetFeedbackQuery, PaginatedRes
                 .ToHashSet();
         }
 
+        // §6.4 — only the reviews of the caller's projects (a global admin reads all, including app-level ones).
+        var allowedBuildings = await FeedbackScope.AllowedBuildingsAsync(_projectScope, _db, cancellationToken);
+
         // Build a dynamic predicate based on the query filters
         Expression<Func<Feedback, bool>> predicate = f =>
+            (allowedBuildings == null || (f.ProjectId.HasValue && allowedBuildings.Contains(f.ProjectId.Value))) &&
             (string.IsNullOrEmpty(request.UserId) || f.UserId == request.UserId) &&
             (!request.ProjectId.HasValue || f.ProjectId == request.ProjectId) &&
             (agentProjectIds == null || (f.ProjectId.HasValue && agentProjectIds.Contains(f.ProjectId.Value)));

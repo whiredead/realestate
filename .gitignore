@@ -97,3 +97,6 @@ docs/.doctrees/
 .claude/
 CLAUDE.md
 **/CLAUDE.md
+
+# Claude Code session transcripts carry configuration values, secrets included.
+docs/claude-code/session-*

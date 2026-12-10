@@ -49,6 +49,14 @@ public class RefreshSessionHandler : IRequestHandler<RefreshSessionCommand, Sess
         var user = await _users.Users.Include(u => u.UserRoles).ThenInclude(ur => ur.Role).FirstOrDefaultAsync(u => u.Id == row.UserId, ct);
         if (user is null) return null;
 
+        // A deactivated account ("delete" on this platform) must not keep a session alive by refreshing.
+        if (user.LockoutEnd is DateTimeOffset lockedUntil && lockedUntil > DateTimeOffset.UtcNow)
+        {
+            await SessionRevocation.RevokeAllAsync(_db, user.Id, ct);
+            await _db.SaveChangesAsync(ct);
+            return null;
+        }
+
         var next = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
         _db.SessionRefreshTokens.Add(new SessionRefreshToken { Id = Guid.NewGuid(), UserId = user.Id, TokenHash = RefreshTokenHash.Of(next), ExpiresAtUtc = DateTime.UtcNow.AddDays(14) });
         await _db.SaveChangesAsync(ct);

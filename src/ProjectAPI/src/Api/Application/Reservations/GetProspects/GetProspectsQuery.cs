@@ -51,12 +51,17 @@ public class GetProspectsHandler : IRequestHandler<GetProspectsQuery, List<Prosp
     private readonly ApplicationDbContext _db;
     private readonly UserManager<User> _userManager;
     private readonly ICurrentUser _currentUser;
+    private readonly ProjectScopeService _projectScope;
+    private readonly Prospects.ProspectScope _prospectScope;
 
-    public GetProspectsHandler(ApplicationDbContext db, UserManager<User> userManager, ICurrentUser currentUser)
+    public GetProspectsHandler(ApplicationDbContext db, UserManager<User> userManager, ICurrentUser currentUser,
+        ProjectScopeService projectScope, Prospects.ProspectScope prospectScope)
     {
         _db = db;
         _userManager = userManager;
         _currentUser = currentUser;
+        _projectScope = projectScope;
+        _prospectScope = prospectScope;
     }
 
     public async Task<List<ProspectItem>> Handle(GetProspectsQuery request, CancellationToken ct)
@@ -66,17 +71,21 @@ public class GetProspectsHandler : IRequestHandler<GetProspectsQuery, List<Prosp
 
         if (request.ProjectId is Guid forProject)
         {
+            // §6.4: a project admin is an admin of THEIR projects only.
+            await _projectScope.EnsureProjectAccessAsync(forProject, ct);
             return await ForProjectAsync(forProject, needle, isAdmin, ct);
         }
 
         var contactsQuery = _db.CrmContacts.AsNoTracking()
             .Where(c => c.LifecycleStatus == ContactLifecycleStatus.Prospect && c.ArchivedAt == null);
 
-        // A sales agent works their own prospects (and the unassigned ones); admins see everyone.
-        if (!isAdmin)
+        // Only a global admin sees everyone. Others see the prospects in their perimeter
+        // (ProspectScope: an agent's own and those they met, a project admin's projects)
+        // plus the unassigned pool every seller may pick from.
+        if (!_currentUser.IsGlobalAdmin)
         {
-            var me = _currentUser.UserId;
-            contactsQuery = contactsQuery.Where(c => c.OwnerSalesAgentId == null || c.OwnerSalesAgentId == me);
+            var visible = (await _prospectScope.ContactsAsync(ct)).Select(c => c.Id);
+            contactsQuery = contactsQuery.Where(c => c.OwnerSalesAgentId == null || visible.Contains(c.Id));
         }
 
         if (!string.IsNullOrEmpty(needle))

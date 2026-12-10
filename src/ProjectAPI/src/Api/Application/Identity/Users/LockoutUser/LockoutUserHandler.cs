@@ -1,4 +1,4 @@
-﻿using ProjectAPI.Api.Application.Common.Exceptions;
+using ProjectAPI.Api.Application.Common.Exceptions;
 using ProjectAPI.Api.Application.Common.Security;
 using ProjectAPI.Domain.Identity.Entities;
 using ProjectAPI.Domain.Users.Entities;
@@ -19,11 +19,14 @@ public class LockoutUserHandler : IRequestHandler<LockoutUserQuery, Unit>
     /// </summary>
     /// <param name="userManager">The user manager to manage users.</param>
     /// <param name="currentUser">The caller, so an admin cannot deactivate their own account.</param>
-    public LockoutUserHandler(UserManager<User> userManager, ICurrentUser currentUser)
+    public LockoutUserHandler(UserManager<User> userManager, ICurrentUser currentUser, ProjectAPI.Infrastructure.Context.ApplicationDbContext db)
     {
         _userManager = userManager;
         _currentUser = currentUser;
+        _db = db;
     }
+
+    private readonly ProjectAPI.Infrastructure.Context.ApplicationDbContext _db;
 
     /// <summary>
     /// Handles the request to lock out a user.
@@ -71,6 +74,8 @@ public class LockoutUserHandler : IRequestHandler<LockoutUserQuery, Unit>
         // The end date is only enforced when lockout is enabled for the account.
         await _userManager.SetLockoutEnabledAsync(user, true);
         await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
+        // Sessions already open end too: otherwise a refresh cookie kept the account working.
+        await Session.SessionRevocation.RevokeAllAsync(_db, user.Id, cancellationToken);
 
         // Return success
         return Unit.Value;

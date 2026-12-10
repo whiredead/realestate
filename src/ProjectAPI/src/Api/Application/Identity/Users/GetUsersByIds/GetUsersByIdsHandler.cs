@@ -1,4 +1,4 @@
-﻿using ProjectAPI.Api.Application.Common.Models;
+using ProjectAPI.Api.Application.Common.Models;
 using ProjectAPI.Domain.Identity.Entities;
 using ProjectAPI.Domain.Users.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -12,14 +12,17 @@ namespace ProjectAPI.Api.Application.Identity.Users.GetUsersByIds;
 public class GetUsersByIdsHandler : IRequestHandler<GetUsersByIdsQuery, List<UserResponse>>
 {
     private readonly UserManager<User> _userManager;
+    private readonly Common.Security.ICurrentUser _currentUser;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GetUsersByIdsHandler"/> class.
     /// </summary>
     /// <param name="userManager">The user manager.</param>
-    public GetUsersByIdsHandler(UserManager<User> userManager)
+    /// <param name="currentUser">The caller: only a global admin may read customer accounts here.</param>
+    public GetUsersByIdsHandler(UserManager<User> userManager, Common.Security.ICurrentUser currentUser)
     {
         _userManager = userManager;
+        _currentUser = currentUser;
     }
 
     /// <summary>
@@ -31,7 +34,19 @@ public class GetUsersByIdsHandler : IRequestHandler<GetUsersByIdsQuery, List<Use
     public async Task<List<UserResponse>> Handle(GetUsersByIdsQuery request, CancellationToken cancellationToken)
     {
         // Retrieve all users with the provided Ids from the UserManager
-        var users = await _userManager.Users.Where(p => request.Ids.Contains(p.Id)).ToListAsync(cancellationToken);
+        var users = await _userManager.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .Where(p => request.Ids.Contains(p.Id))
+            .ToListAsync(cancellationToken);
+
+        // Staff accounts only, except for a global admin: a customer's contact details are read
+        // through the reservation, sale or claim the caller is allowed to open, never by bare id.
+        if (!_currentUser.IsGlobalAdmin)
+        {
+            users = users
+                .Where(u => u.UserRoles.Any(ur => ur.Role?.Name is string name && RoleCodes.Internal.Contains(RoleCodes.Normalize(name))))
+                .ToList();
+        }
         // Adapt the User entities to UserResponse models
         var response = users.Adapt<List<UserResponse>>();
 

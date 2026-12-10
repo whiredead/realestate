@@ -62,7 +62,7 @@ public class IssueActivationLinkHandler : IRequestHandler<IssueActivationLinkCom
         }
 
         if (!string.IsNullOrWhiteSpace(reservation.BuyerId) || contact.UserId is not null
-            || await _userManager.FindByEmailAsync(contact.Email) is not null)
+            || await Common.Crm.AccountTrust.BlocksActivationAsync(_db, contact.Email, ct))
         {
             throw new BusinessRuleException(
                 BusinessErrorCodes.ValidationFailed,
