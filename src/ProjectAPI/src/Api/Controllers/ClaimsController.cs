@@ -106,6 +106,23 @@ public class AfterSaleClaimsController : ControllerBase
     }
 
     /// <summary>
+    /// The buyer's signature, drawn on the technician's phone at the end of the
+    /// intervention (PNG), with the signer's name.
+    /// </summary>
+    [HttpPost("{claimId:guid}/client-signature")]
+    [Authorize(Roles = RoleGroups.AdminsTechnicians)]
+    [ProducesResponseType(typeof(Application.Sales.AfterSales.Attachments.ClaimAttachmentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SignIntervention(
+        Guid claimId,
+        [FromForm] Application.Sales.AfterSales.Attachments.SignClaimInterventionCommand command,
+        CancellationToken ct)
+    {
+        command.ClaimId = claimId;
+        return Ok(await _mediator.Send(command, ct));
+    }
+
+    /// <summary>
     /// Streams one attachment to a caller entitled to see the claim. The blob
     /// address itself is never handed to the client.
     /// </summary>
