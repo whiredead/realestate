@@ -257,6 +257,7 @@ builder.Services.AddHostedService<ProjectAPI.Api.BackgroundJobs.ReservationExpir
 builder.Services.AddHostedService<ProjectAPI.Api.BackgroundJobs.AppointmentReminderJob>();
 builder.Services.AddHostedService<ProjectAPI.Api.BackgroundJobs.InstallmentOverdueJob>();
 builder.Services.AddHostedService<ProjectAPI.Api.BackgroundJobs.SavSlaDetectionJob>();
+builder.Services.AddHostedService<ProjectAPI.Api.BackgroundJobs.ProspectFollowUpReminderJob>();
 
 builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 

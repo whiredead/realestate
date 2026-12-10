@@ -1042,6 +1042,61 @@ namespace ProjectAPI.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ProjectAPI.Domain.Crm.Entities.ProspectFollowUp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AssignedToUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CompletedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("CrmContactId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("DueAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ReminderSentAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedToUserId");
+
+                    b.HasIndex("CrmContactId");
+
+                    b.HasIndex("CompletedAt", "DueAt");
+
+                    b.ToTable("ProspectFollowUps", (string)null);
+                });
+
             modelBuilder.Entity("ProjectAPI.Domain.FeedBacks.Entities.Feedback", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4380,6 +4435,17 @@ namespace ProjectAPI.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("CrmContactId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CrmContact");
+                });
+
+            modelBuilder.Entity("ProjectAPI.Domain.Crm.Entities.ProspectFollowUp", b =>
+                {
+                    b.HasOne("ProjectAPI.Domain.Crm.Entities.CrmContact", "CrmContact")
+                        .WithMany()
+                        .HasForeignKey("CrmContactId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("CrmContact");

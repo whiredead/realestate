@@ -64,6 +64,7 @@ public static class DependencyInjection
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<IPermissionService, PermissionService>();
         services.AddScoped<ProjectScopeService>();
+        services.AddScoped<Prospects.ProspectScope>();
 
         // §17.6 — single source of truth for notary eligibility, shared between
         // appointment creation and confirmation.

@@ -121,6 +121,9 @@ public class ApplicationDbContext : IdentityDbContext<
     /// <summary>§1.1 — people the business knows, with or without a login.</summary>
     public DbSet<ProjectAPI.Domain.Crm.Entities.CrmContact> CrmContacts { get; set; }
 
+    /// <summary>Planned follow-ups with prospects ("relances").</summary>
+    public DbSet<ProjectAPI.Domain.Crm.Entities.ProspectFollowUp> ProspectFollowUps { get; set; }
+
     /// <summary>§1.1/§6.2 — pending invitations for an approved buyer with no account yet.</summary>
     public DbSet<ProjectAPI.Domain.Crm.Entities.AccountInvitation> AccountInvitations { get; set; }
 
@@ -171,6 +174,7 @@ public class ApplicationDbContext : IdentityDbContext<
         builder.ApplyConfiguration(new UserRoleConfiguration());
 
         builder.ApplyConfiguration(new CrmContactConfiguration());
+        builder.ApplyConfiguration(new ProspectFollowUpConfiguration());
         builder.ApplyConfiguration(new HandoverAppointmentConfiguration());
         builder.ApplyConfiguration(new HandoverReportConfiguration());
         builder.ApplyConfiguration(new HandoverItemConfiguration());

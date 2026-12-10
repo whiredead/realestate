@@ -103,6 +103,13 @@ public class CreateAppointmentHandler : IRequestHandler<CreateAppointmentCommand
             contact.OwnerSalesAgentId = agentId;
         }
 
+        // A visit booked by the visitor themselves on the public site: the
+        // prospect came through the website, unless a source is already known.
+        if (!request.AgentId.HasValue && string.IsNullOrWhiteSpace(contact.AcquisitionSourceCode))
+        {
+            contact.AcquisitionSourceCode = "SITE_WEB";
+        }
+
         var now = DateTime.UtcNow;
         var appointment = new Appointment
         {
